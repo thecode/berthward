@@ -1,0 +1,2 @@
+- Deleting anything outside your own folder
+- Changing network settings

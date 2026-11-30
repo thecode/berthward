@@ -6,8 +6,9 @@ everywhere; what differs is how a platform installs it.
 | Folder | What is in it |
 |---|---|
 | `unraid/` | `template.xml`, the Community Applications template |
+| `homeassistant/` | The Home Assistant app: `config.yaml`, its option names, documentation and icon |
 
-Planned: TrueNAS, plain Docker (a compose file) and Home Assistant.
+Planned: TrueNAS and plain Docker (a compose file).
 
 What the running container does differently on each platform is not here but
 in the image, in `rootfs/usr/local/share/berthward/platforms/<name>/`:
@@ -20,8 +21,26 @@ in the image, in `rootfs/usr/local/share/berthward/platforms/<name>/`:
 | `scan.sh`, `snippets/` | What is printed under "Detected Environment" |
 | `task-examples/` | The example tasks a new install starts with |
 
-The container uses the `unraid` profile unless `BERTHWARD_PLATFORM` names
-another one.
+`BERTHWARD_PLATFORM` names the profile. Without it the container uses
+`homeassistant` when the Supervisor's token is there and `unraid` when not.
+A profile may also have a `start.sh`, which the start script runs first: it
+turns the platform's own way of handing over settings and storage into the
+variables and paths used everywhere else.
+
+## Home Assistant: an early release
+
+The app folder is not offered to anyone yet: this repository has no
+`repository.yaml`, so it cannot be added to Home Assistant as an app
+repository. That file comes with the release that is ready for users.
+
+The Supervisor pulls `ghcr.io/thecode/berthward` with `version` from
+`config.yaml` as the tag. A release must set `version` to its own number,
+after the image is pushed.
+
+To try the app on a test instance, copy the repository into the instance's
+local apps folder with `platforms/homeassistant/config.yaml` moved to its top
+and the `image` line removed; the Supervisor then builds the image from the
+`Dockerfile`.
 
 ## Unraid: where Community Applications reads the template
 

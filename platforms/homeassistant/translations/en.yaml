@@ -1,0 +1,51 @@
+configuration:
+  discord_bot_token:
+    name: Discord bot token
+    description: The token of your own Discord bot. Without it the Discord bridge stays off.
+  discord_allowed_users:
+    name: Discord allowed users
+    description: User IDs that may talk to the bot and approve its requests, separated by commas.
+  discord_channels:
+    name: Discord channels
+    description: Channel IDs the bot answers in, separated by commas. Empty means direct messages only.
+  discord_require_mention:
+    name: Discord require mention
+    description: In a channel, answer only when the bot is mentioned.
+  discord_alert_channel:
+    name: Discord alert channel
+    description: Channel ID for task alerts. Empty means the first channel above.
+  discord_approval_timeout:
+    name: Discord approval timeout
+    description: Seconds a permission request waits for an answer before it counts as denied.
+  discord_run_timeout:
+    name: Discord job time limit
+    description: Minutes one request from Discord may run.
+  discord_model:
+    name: Discord model
+    description: The Claude model for requests from Discord. Empty means the default.
+  language:
+    name: Language
+    description: The language Claude answers in. Empty means it follows the question.
+  remote_control_name:
+    name: Remote Control name
+    description: The name this session has in the Claude app. "off" turns Remote Control off.
+  anthropic_api_key:
+    name: Anthropic API key
+    description: Only if you use an API key in place of a claude.ai login. Remote Control does not work with a key.
+  interactive_session:
+    name: Interactive session
+    description: The Claude session shown in the sidebar panel. Off runs the Discord bridge only.
+  resume_conversation:
+    name: Resume conversation
+    description: Continue the last conversation when the app starts.
+  web_terminal:
+    name: Web terminal on its own port
+    description: Also serve the Claude session on port 7682, outside Home Assistant, with its own sign-in. Set the port under Network as well.
+  web_password:
+    name: Web terminal password
+    description: For the port above. Required (12 characters or more) when the Discord bridge is off.
+  web_session_hours:
+    name: Web terminal stay signed in
+    description: Hours a browser stays signed in on the port above. 0 means only while the page is open.
+network:
+  7682/tcp: The Claude session outside Home Assistant (optional)

@@ -1,0 +1,61 @@
+# The Home Assistant app. The Supervisor pulls the image named here, with
+# `version` as its tag, so a release sets `version` to its own number after
+# the image is pushed.
+name: Berthward
+version: "0.1.0-beta.10"
+slug: berthward
+description: Chat with Claude on Discord and let it keep watch. It asks before every change and alerts you when something is wrong.
+url: https://github.com/thecode/berthward
+stage: experimental
+arch:
+  - amd64
+  - aarch64
+image: ghcr.io/thecode/berthward
+# The image starts its own init (tini).
+init: false
+startup: application
+boot: auto
+
+# The Claude session as a panel in the sidebar. Port 7683 answers the
+# Supervisor only and has no sign-in of its own.
+ingress: true
+ingress_port: 7683
+panel_icon: mdi:console
+panel_title: Berthward
+panel_admin: true
+
+# The same page on a port of its own, with its own sign-in. Off unless a port
+# is set here and "Web terminal on its own port" is turned on.
+ports:
+  7682/tcp: null
+
+# The app's config folder holds the workspace: CLAUDE.md, tasks and notes.
+map:
+  - type: app_config
+    read_only: false
+
+options:
+  interactive_session: true
+  resume_conversation: true
+  discord_require_mention: false
+  discord_approval_timeout: 600
+  discord_run_timeout: 60
+  web_terminal: false
+  web_session_hours: 12
+schema:
+  discord_bot_token: password?
+  discord_allowed_users: str?
+  discord_channels: str?
+  discord_require_mention: bool
+  discord_alert_channel: str?
+  discord_approval_timeout: int(30,86400)
+  discord_run_timeout: int(1,1440)
+  discord_model: str?
+  language: str?
+  remote_control_name: str?
+  anthropic_api_key: password?
+  interactive_session: bool
+  resume_conversation: bool
+  web_terminal: bool
+  web_password: password?
+  web_session_hours: int(0,720)

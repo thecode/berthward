@@ -1,0 +1,13 @@
+{
+  "permissions": {
+    "allow": [
+      "Edit(//config/**)"
+    ],
+    "deny": [
+      "Read(//data/options.json)"
+    ],
+    "ask": [
+      "Edit(//config/CLAUDE.md)"
+    ]
+  }
+}

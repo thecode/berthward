@@ -1,0 +1,54 @@
+# Berthward
+
+## What this release does
+
+- **Discord:** talk to Claude through your own Discord bot. Anything that
+  needs permission is asked with Allow / Deny buttons.
+- **Monitoring tasks:** scheduled checks that post to Discord when something
+  needs attention.
+- **The Claude session:** the *Berthward* panel in the sidebar.
+
+It has **no access to Home Assistant itself yet**: no entities, no
+automations, no logs. That comes in later releases.
+
+## Set up
+
+1. Create a Discord bot and note its token and your own user ID. The steps
+   are in the [Discord guide](https://github.com/thecode/berthward/blob/main/docs/discord.md).
+2. On the **Configuration** tab, fill in **Discord bot token** and
+   **Discord allowed users**, and save.
+3. Start the app.
+4. Log in to Claude: send `/login` to the bot on Discord, or open the
+   **Berthward** panel and follow the prompt there. In the panel:
+   - the login link cannot be clicked in the terminal itself. A **Links**
+     button appears in the bar above it while a link is on the screen:
+     click it and open the link from the list;
+   - sign in on the page that opens and copy the code it shows;
+   - back in the panel, paste the code with **Shift+Insert** (on Windows at
+     least; Ctrl+V does not paste there) and press Enter.
+
+## The sidebar panel
+
+The panel shows the interactive Claude session. Only Home Assistant
+administrators see it, and whoever can open it can use that session, which
+runs as root inside the app's container. Permission prompts of that session
+are answered in the panel itself, not on Discord.
+
+While the screen shows a link, a **Links** button in the bar lists the links
+and opens one in a new tab. Paste with Shift+Insert. When Claude offers "c to copy", the text
+reaches your clipboard only if you open Home Assistant over https.
+
+## Where things are kept
+
+- **The app's config folder** holds the workspace: `CLAUDE.md` with Claude's
+  rules (your own additions go under `## Custom`), the `tasks` folder and
+  Claude's notes. It is part of the app's backup.
+- **The app's private storage** holds the Claude login, its settings and the
+  conversation history. It is also part of the backup.
+
+## The web terminal on its own port
+
+The same session can be served outside Home Assistant, with its own sign-in:
+turn on **Web terminal on its own port** and set port 7682 under **Network**.
+A sign-in there is approved on Discord; without the Discord bridge it needs a
+password of 12 characters or more.

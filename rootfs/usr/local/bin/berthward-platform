@@ -3,5 +3,14 @@
 #
 # The name picks the profile in /usr/local/share/berthward/platforms/<name>/:
 # the platform's part of the settings, its sections of CLAUDE.md, its scan
-# and its example tasks. Unraid unless BERTHWARD_PLATFORM names another one.
-echo "${BERTHWARD_PLATFORM:-unraid}"
+# and its example tasks. BERTHWARD_PLATFORM names it outright; the entrypoint
+# sets that for everything it starts. Otherwise it is Home Assistant when the
+# Supervisor's token is there (the Supervisor gives one to every app), and
+# Unraid when not.
+if [ -n "${BERTHWARD_PLATFORM:-}" ]; then
+  echo "$BERTHWARD_PLATFORM"
+elif [ -n "${SUPERVISOR_TOKEN:-}" ]; then
+  echo homeassistant
+else
+  echo unraid
+fi
