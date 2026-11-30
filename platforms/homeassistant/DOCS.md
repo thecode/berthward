@@ -9,14 +9,45 @@
 - **The Claude session:** the *Berthward* panel in the sidebar.
 
 It can **look at Home Assistant**: entities and their history, automations
-and their traces, apps, updates, backups, repairs and logs. It cannot change
-anything yet; that comes in later releases.
+and their traces, apps, updates, backups, repairs and logs.
 
-Claude does the looking with a helper called `hactl`, which uses the
-Supervisor's and Home Assistant's own APIs. Everything it can do in this
-release only reads, so Claude does it without asking you. The Home Assistant
-configuration folder is mapped read-only, and files that hold credentials
-(`secrets.yaml`, the sign-in data, key files) are closed to Claude.
+It can **operate Home Assistant**, and asks you before each change: call a
+service (switch a light, set a temperature, run a script), reload, restart
+Home Assistant, update Core, the Supervisor, the operating system or an app,
+make a backup, start and stop apps. It cannot edit automations yet.
+
+Claude does both with a helper called `hactl`, which uses the Supervisor's
+and Home Assistant's own APIs. What only reads, Claude does without asking
+you. Everything that changes something is asked on Discord (or in the panel)
+with the full command, and nothing happens until you allow it. The Home
+Assistant configuration folder is mapped read-only, and files that hold
+credentials (`secrets.yaml`, the sign-in data, key files) are closed to
+Claude.
+
+## Protected entities
+
+Some things should never be switched by an assistant: the relay that feeds a
+panel, a door lock, the heater in the bathroom. List them in
+`ha-protected.txt` in the app's config folder, one entity per line; `*`
+stands for any characters (`lock.*`). A service call that targets one of
+them is refused, also after you allowed it on Discord, until you remove the
+line. Claude has to ask you before it can edit that file.
+
+This covers calls that name the entity, its area or its device. It does not
+see inside a script or an automation: one that switches a protected entity
+still runs when Claude starts it.
+
+## Restarts
+
+Before a restart Claude checks what is active, such as a moving cover or a
+running script, and the request you approve lists it. The restart saves the
+log and the list of unavailable entities first (in `ha-restarts` in the
+config folder) and afterwards reports only what became unavailable.
+
+## Monitoring tasks cannot change anything
+
+A scheduled task that asks Claude a question runs with nobody to approve, so
+it can read Home Assistant and never change it.
 
 ## Set up
 

@@ -3,8 +3,8 @@
 //
 // The verb comes first and says what kind of call it is. Every verb in this
 // file only reads, which is what lets the allow list name them: Claude runs
-// them without asking. Verbs that change something are refused here until
-// they exist, so nothing can slip in under a read verb's name.
+// them without asking. The verbs that change something are in operate.ts;
+// they are not on the allow list, so each of them asks the owner first.
 //
 // What comes back from Home Assistant is other people's text: entity and
 // device names, log lines, automation descriptions. Control characters and
@@ -12,6 +12,13 @@
 // as untrusted data the way the `logs` helper frames container logs.
 import { readFileSync } from 'node:fs'
 import { Api, HaError, readToken } from './api'
+import {
+  HELPER_DOMAINS, UsageError, cell, clean, count, domainOf, entityRow, gigabytes, loadWorld, localTime, parseArgs, pretty, printFacts, printRows, stateOf,
+  type Args, type Row, type State,
+} from './lib'
+import { checkAfterRestart, checkRestart, listProtected, operate } from './operate'
+
+export { clean } from './lib'
 
 const READ_VERBS = ['get', 'list', 'search', 'history', 'logs', 'trace', 'template', 'check', 'scan']
 const WRITE_VERBS = ['call', 'reload', 'restart', 'update', 'backup', 'app', 'set', 'remove', 'restore']
@@ -35,159 +42,21 @@ const USAGE = `usage: hactl <verb> ...
   hactl trace <automation or script> [--run <run_id>]
   hactl template '<jinja template>'    or the template on standard input
   hactl check                          check the configuration
+  hactl check restart                  what a restart would interrupt
+  hactl check after-restart            unavailable now against before the last restart
+  hactl list protected                 entities the owner has put off limits
+
+These change something and ask the owner first:
+
+  hactl call <domain.service> [entity_id ...] [key=value ...] [-]
+                                       "-" adds a JSON object from standard input
+  hactl reload all|core|<domain>       after a configuration check
+  hactl restart --idle | --active "…"  use the command \`hactl check restart\` prints
+  hactl update core|supervisor|os|app <slug> [--no-backup]
+  hactl backup create [--name "…"]
+  hactl app start|stop|restart <slug>
 
 Options for lists: --limit N (default 50, 0 = all), --fields a,b,c, --json`
-
-class UsageError extends Error {}
-
-// ── Text from Home Assistant ─────────────────────────────────────────────────
-
-/**
- * Removes what could hide or reorder text for a reader: terminal escape
- * sequences, control characters except tab and newline, and the Unicode
- * bidi overrides and zero-width characters.
- */
-export function clean(text: string): string {
-  return text
-    .replace(/\x1b\[[0-?]*[ -/]*[@-~]/g, '')
-    .replace(/\x1b\][^\x07\x1b]*(\x07|\x1b\\)?/g, '')
-    .replace(/\x1b[ -/]+[0-~]/g, '')
-    .replace(/\x1b[@-~]/g, '')
-    .replace(/[‪-‮⁦-⁩​-‍﻿]/g, '')
-    .replace(/[\x00-\x08\x0b-\x1f\x7f]/g, '')
-}
-
-/** One table cell: a single line, not longer than `max`. */
-function cell(value: unknown, max = 80): string {
-  if (value === null || value === undefined) return ''
-  const text = clean(typeof value === 'string' ? value : JSON.stringify(value)).replace(/[\n\t]+/g, ' ')
-  return text.length > max ? text.slice(0, max - 1) + '…' : text
-}
-
-function pretty(value: unknown): string {
-  return clean(JSON.stringify(value, null, 2))
-}
-
-// ── Arguments ────────────────────────────────────────────────────────────────
-
-interface Args {
-  words: string[]
-  flags: Record<string, string>
-}
-
-const VALUE_FLAGS = ['limit', 'fields', 'domain', 'area', 'state', 'hours', 'lines', 'grep', 'run']
-const SWITCH_FLAGS = ['json', 'logbook']
-
-function parseArgs(argv: string[]): Args {
-  const words: string[] = []
-  const flags: Record<string, string> = {}
-  for (let i = 0; i < argv.length; i++) {
-    const arg = argv[i]
-    if (!arg.startsWith('--')) {
-      words.push(arg)
-      continue
-    }
-    const [name, inline] = arg.slice(2).split(/=(.*)/s)
-    if (SWITCH_FLAGS.includes(name)) flags[name] = 'true'
-    else if (VALUE_FLAGS.includes(name)) {
-      const value = inline ?? argv[++i]
-      if (value === undefined) throw new UsageError(`--${name} needs a value`)
-      flags[name] = value
-    } else throw new UsageError(`unknown option --${name}`)
-  }
-  return { words, flags }
-}
-
-function count(flag: string | undefined, fallback: number, max: number, name: string): number {
-  if (flag === undefined) return fallback
-  const n = Number(flag)
-  if (!Number.isInteger(n) || n < 0 || n > max) throw new UsageError(`--${name} must be a whole number from 0 to ${max}`)
-  return n
-}
-
-// ── Output ───────────────────────────────────────────────────────────────────
-
-type Row = Record<string, unknown>
-
-/** A list as an aligned table, or as JSON; cut to --limit, with a note of what was cut. */
-function printRows(rows: Row[], columns: string[], args: Args, what: string): void {
-  const limit = count(args.flags.limit, 50, 100000, 'limit')
-  const shown = limit > 0 ? rows.slice(0, limit) : rows
-  const fields = args.flags.fields ? args.flags.fields.split(',').map(f => f.trim()).filter(Boolean) : columns
-  if (args.flags.json) {
-    console.log(pretty(shown.map(r => Object.fromEntries(fields.map(f => [f, r[f] ?? null])))))
-  } else if (shown.length === 0) {
-    console.log(`No ${what}.`)
-  } else {
-    const table = [fields, ...shown.map(r => fields.map(f => cell(r[f])))]
-    const widths = fields.map((_, c) => Math.max(...table.map(line => line[c].length)))
-    for (const line of table) console.log(line.map((text, c) => text.padEnd(widths[c])).join('  ').trimEnd())
-  }
-  if (shown.length < rows.length) {
-    console.log(`… and ${rows.length - shown.length} more ${what} (--limit ${rows.length} shows all, or narrow the list down).`)
-  }
-}
-
-function printFacts(facts: Array<[string, unknown]>): void {
-  const width = Math.max(...facts.map(([k]) => k.length))
-  for (const [key, value] of facts) console.log(`${(key + ':').padEnd(width + 1)} ${cell(value, 400)}`)
-}
-
-const localTime = (iso: unknown): string => {
-  const date = new Date(String(iso))
-  return Number.isNaN(date.getTime()) ? cell(iso) : date.toLocaleString('sv-SE')
-}
-
-const gigabytes = (n: unknown): string => (typeof n === 'number' ? `${n.toFixed(1)} GB` : '?')
-
-// ── What Home Assistant knows ────────────────────────────────────────────────
-
-interface State {
-  entity_id: string
-  state: string
-  attributes: Record<string, any>
-  last_changed?: string
-}
-
-interface World {
-  states: State[]
-  /** entity_id → name of its area (its own, or its device's). */
-  areaOf: Map<string, string>
-  /** entity_id → name of its device. */
-  deviceOf: Map<string, string>
-  areas: any[]
-  devices: any[]
-}
-
-async function loadWorld(api: Api): Promise<World> {
-  const [states, [entities, devices, areas]] = await Promise.all([
-    api.core('/states') as Promise<State[]>,
-    api.ws([{ type: 'config/entity_registry/list' }, { type: 'config/device_registry/list' }, { type: 'config/area_registry/list' }]),
-  ])
-  const areaName = new Map<string, string>(areas.map((a: any) => [a.area_id, a.name]))
-  const deviceById = new Map<string, any>(devices.map((d: any) => [d.id, d]))
-  const areaOf = new Map<string, string>()
-  const deviceOf = new Map<string, string>()
-  for (const e of entities as any[]) {
-    const device = e.device_id ? deviceById.get(e.device_id) : undefined
-    const area = e.area_id ?? device?.area_id
-    if (area && areaName.has(area)) areaOf.set(e.entity_id, areaName.get(area)!)
-    if (device) deviceOf.set(e.entity_id, device.name_by_user || device.name || '')
-  }
-  return { states, areaOf, deviceOf, areas, devices }
-}
-
-const entityRow = (world: World) => (s: State): Row => ({
-  entity_id: s.entity_id,
-  state: s.state,
-  name: s.attributes.friendly_name ?? '',
-  area: world.areaOf.get(s.entity_id) ?? '',
-  device: world.deviceOf.get(s.entity_id) ?? '',
-})
-
-const domainOf = (entityId: string): string => entityId.split('.')[0]
-
-const HELPER_DOMAINS = ['input_boolean', 'input_number', 'input_select', 'input_text', 'input_datetime', 'input_button', 'counter', 'timer', 'schedule']
 
 /** Options of an app whose value is a secret, by its schema type or its name. */
 function hideSecrets(options: Record<string, unknown>, schema: unknown): Record<string, unknown> {
@@ -203,19 +72,6 @@ function hideSecrets(options: Record<string, unknown>, schema: unknown): Record<
   }
   const hideAll = (o: Record<string, unknown>): Record<string, unknown> => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, hide(k, v)]))
   return hideAll(options)
-}
-
-/** One entity's state; a clear message when there is no such entity. */
-async function stateOf(api: Api, entityId: string): Promise<State> {
-  if (!/^[a-z0-9_]+\.[a-z0-9_]+$/.test(entityId)) throw new UsageError(`"${cell(entityId, 60)}" is not an entity id (domain.name)`)
-  try {
-    return (await api.core(`/states/${entityId}`)) as State
-  } catch (e) {
-    if (e instanceof HaError && e.message.includes('no such thing')) {
-      throw new HaError(`There is no entity ${entityId}. \`hactl search <text>\` finds entity ids.`)
-    }
-    throw e
-  }
 }
 
 /** The id an automation, script or scene is stored under, from its entity id or the id itself. */
@@ -454,6 +310,9 @@ async function list(api: Api, args: Args): Promise<void> {
       printRows(rows, ['domain', 'issue', 'severity', 'created', 'ignored'], args, 'repairs')
       return
     }
+    case 'protected':
+      listProtected(args)
+      return
     case 'secrets': {
       // Names only: the values never leave the file.
       const file = `${process.env.HACTL_CONFIG_DIR ?? '/homeassistant'}/secrets.yaml`
@@ -571,7 +430,10 @@ async function template(api: Api, args: Args): Promise<void> {
   console.log(clean(String(await api.core('/template', { template: text }))))
 }
 
-async function check(api: Api): Promise<number> {
+async function check(api: Api, args: Args): Promise<number> {
+  if (args.words[0] === 'restart') return checkRestart(api)
+  if (args.words[0] === 'after-restart') return checkAfterRestart(api)
+  if (args.words[0]) throw new UsageError(`hactl check: unknown check "${cell(args.words[0], 40)}"`)
   const result = await api.core('/config/core/check_config', {})
   if (result.result === 'valid') {
     console.log(`The configuration is valid.${result.warnings ? `\nWarnings:\n${clean(String(result.warnings))}` : ''}`)
@@ -666,17 +528,15 @@ async function main(argv: string[]): Promise<number> {
     console.error(USAGE)
     return 64
   }
-  if (WRITE_VERBS.includes(verb)) {
-    console.error(`hactl ${verb}: this release of the app only looks at Home Assistant; it cannot change anything yet.`)
-    return 64
-  }
-  if (!READ_VERBS.includes(verb)) {
+  if (!READ_VERBS.includes(verb) && !WRITE_VERBS.includes(verb)) {
     console.error(`hactl: unknown verb "${verb}"\n\n${USAGE}`)
     return 64
   }
   try {
     const args = parseArgs(argv.slice(1))
-    const api = new Api(process.env.HACTL_SUPERVISOR_URL ?? 'http://supervisor', readToken())
+    const connect = () => new Api(process.env.HACTL_SUPERVISOR_URL ?? 'http://supervisor', readToken())
+    if (WRITE_VERBS.includes(verb)) return await operate(connect, verb, args)
+    const api = connect()
     switch (verb) {
       case 'get':
         await get(api, args)
@@ -700,7 +560,7 @@ async function main(argv: string[]): Promise<number> {
         await template(api, args)
         break
       case 'check':
-        return await check(api)
+        return await check(api, args)
       case 'scan':
         await scan(api)
         break
