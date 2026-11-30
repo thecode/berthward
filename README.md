@@ -13,8 +13,8 @@ as Allow / Deny buttons, so you can approve a fix from your phone.
 It also runs **monitoring tasks** you define, small scripts or questions on a
 schedule, and tells you on Discord when something needs attention.
 
-Berthward runs on Unraid today. Releases for TrueNAS, plain Docker and Home
-Assistant are planned.
+Berthward runs on Unraid today. A Home Assistant app is in the works, and
+releases for TrueNAS and plain Docker are planned.
 
 > ⚠️ **For experienced server owners only. This app can do serious damage if
 > you don't know what you're doing.** It gives an AI model root-equivalent

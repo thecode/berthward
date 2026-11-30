@@ -30,7 +30,7 @@ The limits can be changed with the container variables `BRIDGE_ATTACH_MAX_MB`, `
 Claude needs to be signed in to your Anthropic account once. The login is stored in the data folder and survives restarts and updates.
 
 - **From Discord:** send `/login` to your bot. It posts a link; open it, sign in, and send the code the page shows back as `/code <code>`. The interactive session restarts by itself and is ready a few seconds later.
-- **From a terminal:** open the container's Console in Unraid, or the web terminal, and follow the prompt. In Unraid's Console the link wraps over several lines and pasting is unreliable; `/login` or the web terminal avoids both.
+- **From a terminal:** open the container's Console in Unraid, or the web terminal, and follow the prompt. In Unraid's Console the link wraps over several lines and pasting is unreliable; `/login` or the web terminal avoids both: there, open the link with the **Links** button and paste the code with Shift+Insert (see below).
 
 If a login expires, Claude says so on Discord and `/login` renews it. `/restart-session` restarts the interactive session if it still shows a login screen.
 
@@ -51,6 +51,12 @@ Turn it on with **Web Terminal** = `true` and set **Web Terminal Port** (for exa
 - any other number: hours, at most 168 (one week). The default is 12.
 
 A container restart or update signs every browser out. **Sign out** on the page ends that sign-in everywhere it is open.
+
+### Links, copy and paste
+
+- **Links:** a link on the screen cannot be clicked in the terminal itself. When the screen shows one, a **Links** button appears in the bar. It lists the links on the screen, each whole even when it runs over several lines, and opens one in a new tab. The list closes when you type or click in the terminal again. Use it for the link Claude shows when you log in.
+- **Paste:** use **Shift+Insert** (on Windows at least; Ctrl+V does not paste here), or the browser's own paste from its menu. This is how you give Claude the code the login page shows.
+- **Copy:** when Claude offers "c to copy", the text goes to your clipboard if the page is open over https. Over plain http the browser does not allow it; the page says so, and the Links button does the same job for a link.
 
 ### Good to know
 

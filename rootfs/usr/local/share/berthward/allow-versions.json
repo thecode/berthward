@@ -43,5 +43,6 @@
   "Read(//host/boot/**)": 6,
   "Bash(discord-send *)": 5,
   "Bash(ping *)": 9,
-  "Bash(host ping *)": 9
+  "Bash(host ping *)": 9,
+  "Edit(//config/**)": 9
 }

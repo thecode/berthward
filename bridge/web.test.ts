@@ -3,7 +3,7 @@
 // answers with a fixed verdict. No tmux session exists, so the terminal
 // itself is only tested up to "no session".
 import { describe, expect, test } from 'bun:test'
-import { hostName, localName, startWeb, type SignInAnswer, type SignInInfo, type WebHost } from './web'
+import { SUPERVISOR_ADDRESS, hostName, ingressFromEnv, linksIn, localName, startWeb, type SignInAnswer, type SignInInfo, type WebHost } from './web'
 
 function serve(over: Partial<WebHost> = {}, verdict: boolean | SignInAnswer = true) {
   const logs: string[] = []
@@ -267,6 +267,154 @@ describe('a request nobody answers', () => {
     const t = serve({}, 'expired')
     const { id } = (await (await t.login()).json()) as { id: string }
     expect((await t.settle(id)).status).toBe('expired')
+    t.srv.stop(true)
+  })
+})
+
+describe('Home Assistant ingress', () => {
+  // The tests reach the server from 127.0.0.1, which stands in for the Supervisor.
+  const supervisor = { ingress: '127.0.0.1', approve: undefined }
+
+  test('the Supervisor gets the terminal at once, with no sign-in and no sign-out', async () => {
+    const t = serve(supervisor)
+    const res = await fetch(t.base + '/')
+    const page = await res.text()
+    expect(page).toContain('id="t"')
+    expect(page).not.toContain('Sign out')
+    expect(page).not.toContain('Sign in')
+    expect((await fetch(t.base + '/assets/term.js')).status).toBe(200)
+    expect(t.logs.join('\n')).toContain('Home Assistant ingress')
+    t.srv.stop(true)
+  })
+
+  test('the page may be shown in a frame of the same origin, and only there', async () => {
+    const t = serve(supervisor)
+    const res = await fetch(t.base + '/')
+    expect(res.headers.get('x-frame-options')).toBe('SAMEORIGIN')
+    expect(res.headers.get('content-security-policy')).toContain("frame-ancestors 'self'")
+    t.srv.stop(true)
+    const plain = serve()
+    const other = await fetch(plain.base + '/')
+    expect(other.headers.get('x-frame-options')).toBe('DENY')
+    expect(other.headers.get('content-security-policy')).toContain("frame-ancestors 'none'")
+    plain.srv.stop(true)
+  })
+
+  test('any other address is refused, whatever it asks for', async () => {
+    const t = serve({ ingress: '172.30.32.2', approve: undefined })
+    for (const path of ['/', '/assets/term.js', '/assets/xterm.js', '/ws']) {
+      expect((await fetch(t.base + path)).status).toBe(403)
+    }
+    expect(t.logs.join('\n')).toContain('only Home Assistant may use it')
+    t.srv.stop(true)
+  })
+
+  test('there is no sign-in to attack', async () => {
+    const t = serve(supervisor)
+    expect((await t.login({ password: 'x' })).status).toBe(404)
+    expect((await fetch(t.base + '/login/status?id=x')).status).toBe(404)
+    t.srv.stop(true)
+  })
+
+  test('the terminal socket opens for the Supervisor and still checks the origin', async () => {
+    const t = serve(supervisor)
+    // 4404: accepted as signed in; the tmux session of the tests does not exist.
+    expect(await socketClose(t.base)).toBe(4404)
+    const foreign = await fetch(t.base + '/ws', { headers: { origin: 'https://evil.example.com' } })
+    expect(foreign.status).toBe(403)
+    t.srv.stop(true)
+  })
+
+  test('the origin is compared with the host Home Assistant was opened under', async () => {
+    const t = serve(supervisor)
+    const code = await new Promise<number>(resolve => {
+      const ws = new WebSocket(t.base.replace('http', 'ws') + '/ws', {
+        headers: { origin: 'http://homeassistant.local:8123', 'x-forwarded-host': 'homeassistant.local:8123' },
+      } as any)
+      ws.onclose = e => resolve(e.code)
+      ws.onerror = () => {}
+    })
+    expect(code).toBe(4404)
+    t.srv.stop(true)
+  })
+
+  test('the listener is only started when a port is given', () => {
+    expect(ingressFromEnv({})).toBeUndefined()
+    expect(ingressFromEnv({ WEB_INGRESS_PORT: 'abc' })).toBeUndefined()
+    expect(ingressFromEnv({ WEB_INGRESS_PORT: '0' })).toBeUndefined()
+    expect(ingressFromEnv({ WEB_INGRESS_PORT: '7683' })).toEqual({ port: 7683, from: SUPERVISOR_ADDRESS })
+    expect(ingressFromEnv({ WEB_INGRESS_PORT: '7683', WEB_INGRESS_FROM: '10.0.0.1' })).toEqual({ port: 7683, from: '10.0.0.1' })
+  })
+})
+
+describe('the page names what it loads by relative path', () => {
+  test('so it works under the path a proxy or ingress serves it at', async () => {
+    const t = serve()
+    const signIn = await (await fetch(t.base + '/')).text()
+    expect(signIn).toContain('href="assets/xterm.css"')
+    expect(signIn).toContain('src="assets/login.js"')
+    expect(signIn).not.toMatch(/(src|href)="\//)
+    const script = await (await fetch(t.base + '/assets/login.js')).text()
+    expect(script).toContain("fetch('login'")
+    expect(script).not.toMatch(/fetch\('\//)
+    t.srv.stop(true)
+  })
+})
+
+describe('links on the screen', () => {
+  test('a link broken at the right edge is put together again', () => {
+    const screen = [
+      " Browser didn't open? Use the url below to sign in (c to copy)",
+      'https://example.com/oauth/authorize?code=true&client_id=9d1c&scope=org%3A',
+      'create_api_key+user%3Aprofile+user%3Ainference&code_challenge=1CSWloGipIL',
+      'nge_method=S256&state=abc',
+      ' Paste code here if prompted >',
+    ].join('\n')
+    expect(linksIn(screen, 73)).toEqual([
+      'https://example.com/oauth/authorize?code=true&client_id=9d1c&scope=org%3Acreate_api_key+user%3Aprofile+user%3Ainference&code_challenge=1CSWloGipILnge_method=S256&state=abc',
+    ])
+  })
+
+  test('a link that ends before the edge takes nothing from the next line', () => {
+    expect(linksIn('see https://example.com/a\nnext line', 80)).toEqual(['https://example.com/a'])
+    // Exactly as wide as the screen, but the next line starts with a space.
+    expect(linksIn('https://example.com/abcd\n and more', 24)).toEqual(['https://example.com/abcd'])
+  })
+
+  test('punctuation after a link is not part of it, and a link is listed once', () => {
+    expect(linksIn('Docs (https://example.com/x). Again: https://example.com/x, and http://nas.lan:8080/', 200)).toEqual([
+      'https://example.com/x',
+      'http://nas.lan:8080/',
+    ])
+  })
+
+  test('only web links, and without the width nothing is joined', () => {
+    expect(linksIn('file:///etc/passwd javascript:alert(1) ftp://x/y', 80)).toEqual([])
+    expect(linksIn('https://example.com/abcd\nefgh', 0)).toEqual(['https://example.com/abcd'])
+  })
+
+  test('the list is only given to a signed-in browser, and the page has the button', async () => {
+    const t = serve()
+    expect((await fetch(t.base + '/links')).status).toBe(401)
+    const { id } = (await (await t.login()).json()) as { id: string }
+    const cookie = t.cookieValue((await t.settle(id)).cookie)
+    const res = await fetch(t.base + '/links', { headers: { cookie } })
+    expect(res.status).toBe(200)
+    // The tmux session of the tests does not exist, so there is no screen to read.
+    expect(await res.json()).toEqual({ links: [] })
+    expect(await (await fetch(t.base + '/', { headers: { cookie } })).text()).toContain('id="lk" hidden')
+    const script = await (await fetch(t.base + '/assets/term.js', { headers: { cookie } })).text()
+    expect(script).toContain("fetch('links')")
+    expect(script).toContain('term.onData(closeLinks)')
+    expect(script).toContain('registerOscHandler(52')
+    // The script is served from inside a template: it must still be valid JavaScript.
+    expect(() => new Function('Terminal', 'FitAddon', 'document', 'WebSocket', 'location', 'addEventListener', script)).not.toThrow()
+    t.srv.stop(true)
+  })
+
+  test('under ingress the list is there without a sign-in', async () => {
+    const t = serve({ ingress: '127.0.0.1', approve: undefined })
+    expect((await fetch(t.base + '/links')).status).toBe(200)
     t.srv.stop(true)
   })
 })

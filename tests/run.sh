@@ -744,6 +744,51 @@ if jq -e '.permissions.ask | index("Read(//host/boot/config/plugins/dockerMan/te
 if jq -e '.permissions.ask | index("Read(//proc/*/environ)") != null' "$SHIPPED" >/dev/null; then pass "reading a process environment asks"; else fail "no ask rule for /proc/*/environ"; fi
 if jq -e '.permissions.allow | index("Read(//host/boot/**)") != null' "$SHIPPED" >/dev/null; then pass "the rest of the flash drive is free to read"; else fail "no allow rule for the flash drive"; fi
 
+# ── Platforms ────────────────────────────────────────────────────────────────
+echo "platforms"
+platform() { env -u BERTHWARD_PLATFORM -u SUPERVISOR_TOKEN "$@" bash "$BIN/berthward-platform"; }
+if [ "$(platform)" = unraid ]; then pass "Unraid without a sign of another platform"; else fail "default platform is not unraid"; fi
+if [ "$(platform SUPERVISOR_TOKEN=x)" = homeassistant ]; then pass "Home Assistant when the Supervisor's token is there"; else fail "the Supervisor's token does not select homeassistant"; fi
+if [ "$(platform SUPERVISOR_TOKEN=x BERTHWARD_PLATFORM=unraid)" = unraid ]; then pass "BERTHWARD_PLATFORM wins over detection"; else fail "BERTHWARD_PLATFORM does not win"; fi
+for dir in "$SHARE"/platforms/*/; do
+  name=$(basename "$dir")
+  missing=""
+  for f in profile.env settings.json scan.sh claude-md/intro.md claude-md/settings-place.md claude-md/task-commands.md; do
+    [ -s "$dir$f" ] || missing="$missing $f"
+  done
+  if [ -z "$missing" ]; then pass "$name has the files every profile needs"; else fail "$name lacks:$missing"; fi
+  # shellcheck source=/dev/null
+  if ( PLATFORM_LABEL=; PLATFORM_SERVER=; . "$dir/profile.env"; [ -n "$PLATFORM_LABEL" ] && [ -n "$PLATFORM_SERVER" ] ); then pass "$name names itself"; else fail "$name/profile.env sets no name"; fi
+  if bash "$BIN/claude-settings-join" "$SHARE/settings.json" "$dir/settings.json" | jq -e '[.permissions.allow, .permissions.deny, .permissions.ask] | all(length == (unique | length))' >/dev/null; then pass "$name: no entry is on a shipped list twice"; else fail "$name: the common and the platform settings share an entry"; fi
+done
+
+echo "Home Assistant profile"
+HA_MD="$TMP/ha.md"
+BERTHWARD_PLATFORM=homeassistant CLAUDE_MD_SHARE="$TMP/share" CLAUDE_MD_DEST="$HA_MD" MOUNTINFO="$TMP/mountinfo" bash "$BIN/generate-claude-md.sh" >/dev/null
+expect_contains "$HA_MD" "inside the Berthward app on a Home Assistant"
+expect_contains "$HA_MD" "the bridge is on (a Discord bot token in the app's configuration)."
+expect_contains "$HA_MD" "## Monitoring tasks"
+expect_contains "$HA_MD" "## Detected Environment"
+expect_contains "$HA_MD" "## Custom"
+expect_not_contains "$HA_MD" "{{"
+expect_not_contains "$HA_MD" "Unraid"
+expect_not_contains "$HA_MD" "Docker socket grants"
+HA_SHIPPED="$TMP/ha-settings.json"
+bash "$BIN/claude-settings-join" "$SHARE/settings.json" "$SHARE/platforms/homeassistant/settings.json" > "$HA_SHIPPED"
+if jq -e '.permissions.deny | index("Read(//data/options.json)") != null' "$HA_SHIPPED" >/dev/null; then pass "reading the app's options file is refused"; else fail "no deny rule for /data/options.json"; fi
+if jq -e '.permissions.allow | (index("Edit(//config/**)") != null) and (map(select(test("docker|host "))) | length == 0)' "$HA_SHIPPED" >/dev/null; then pass "the workspace is free to edit, and nothing of Docker or the host is allowed"; else fail "Home Assistant allow list wrong"; fi
+if jq -e '.permissions.ask | index("Edit(//config/CLAUDE.md)") != null' "$HA_SHIPPED" >/dev/null; then pass "editing CLAUDE.md asks under its real path too"; else fail "no ask rule for /config/CLAUDE.md"; fi
+if BERTHWARD_PLATFORM=homeassistant blocked_msg | grep -qF "run it themselves from the Home Assistant terminal."; then pass "block message says Home Assistant terminal"; else fail "block message for Home Assistant wrong"; fi
+# The options of the app and the variables its start step reads must match.
+HA_START="$SHARE/platforms/homeassistant/start.sh"
+HA_CONFIG="$ROOT/platforms/homeassistant/config.yaml"
+schema_keys=$(sed -n '/^schema:/,$p' "$HA_CONFIG" | sed -n 's/^  \([a-z_]*\):.*/\1/p' | sort)
+start_keys=$(sed -n 's/^  option [A-Z_]* \([a-z_]*\)$/\1/p' "$HA_START" | sort)
+if [ -n "$schema_keys" ] && [ "$schema_keys" = "$start_keys" ]; then pass "every option of the app is read by the start step, and no others"; else fail "options and start step differ: $(comm -3 <(echo "$schema_keys") <(echo "$start_keys") | tr '\n\t' '  ')"; fi
+trans_keys=$(sed -n '/^configuration:/,/^network:/p' "$ROOT/platforms/homeassistant/translations/en.yaml" | sed -n 's/^  \([a-z_]*\):$/\1/p' | sort)
+if [ "$schema_keys" = "$trans_keys" ]; then pass "every option has a name and a description"; else fail "options and translations differ"; fi
+if grep -q "^ingress_port: $(sed -n 's/^export WEB_INGRESS_PORT=//p' "$HA_START")$" "$HA_CONFIG"; then pass "the ingress port is the same in the app's config and its start step"; else fail "ingress port differs between config.yaml and start.sh"; fi
+
 # ── Test switches ────────────────────────────────────────────────────────────
 echo "test switches"
 unset_line=$(grep '^unset BRIDGE_DISCORD_API' "$BIN/entrypoint.sh")
@@ -792,7 +837,9 @@ if [ "$(jq '[.hooks.PreToolUse[].hooks[].command] | map(select(. == "/usr/local/
 # New allow entries: an install stamped before an entry arrived receives it;
 # an entry from the install's own version or earlier stays as the user left it.
 VERS="$SHARE/allow-versions.json"
-if jq -e --slurpfile s "$DEFAULTS" '. as $v | ($s[0].permissions.allow | all(. as $e | $v | has($e))) and (keys | all(. as $k | $s[0].permissions.allow | index($k) != null))' "$VERS" >/dev/null; then pass "every shipped allow entry has a version, and no others"; else fail "allow-versions.json does not match the allow list"; fi
+# The table is one for all platforms: the common entries and every platform's.
+jq -s '{permissions: {allow: (map(.permissions.allow // []) | add | unique)}}' "$SHARE/settings.json" "$SHARE"/platforms/*/settings.json > "$TMP/all-allow.json"
+if jq -e --slurpfile s "$TMP/all-allow.json" '. as $v | ($s[0].permissions.allow | all(. as $e | $v | has($e))) and (keys | all(. as $k | $s[0].permissions.allow | index($k) != null))' "$VERS" >/dev/null; then pass "every shipped allow entry has a version, and no others"; else fail "allow-versions.json does not match the allow list"; fi
 SV=$(sed -n 's/^SETTINGS_VERSION=\([0-9]*\).*/\1/p' "$BIN/entrypoint.sh")
 if jq -e --argjson max "$SV" 'all(.[]; . >= 1 and . <= $max)' "$VERS" >/dev/null; then pass "no allow entry is newer than SETTINGS_VERSION"; else fail "an allow entry has a version above SETTINGS_VERSION ($SV)"; fi
 cat > "$TMP/v4.json" <<'EOF'

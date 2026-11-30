@@ -55,7 +55,7 @@ import {
   safeFileName,
 } from './lib'
 import { Tasks } from './tasks'
-import { startWeb, type SignInAnswer, type SignInInfo } from './web'
+import { ingressFromEnv, startWeb, type SignInAnswer, type SignInInfo } from './web'
 
 const TOKEN = process.env.DISCORD_BOT_TOKEN
 const STATE_DIR = process.env.BRIDGE_STATE_DIR ?? join(process.env.HOME ?? '/root', '.claude', 'bridge')
@@ -1128,6 +1128,15 @@ client.once(Events.ClientReady, c => {
       })
     } catch (e) {
       log(`web: could not start: ${e instanceof Error ? e.message : e}`)
+    }
+  }
+  // Home Assistant: the same terminal as a sidebar panel, through ingress.
+  const ingress = ingressFromEnv(process.env)
+  if (ingress && !/^(false|0|no|off)$/i.test(process.env.INTERACTIVE_SESSION ?? '')) {
+    try {
+      startWeb({ port: ingress.port, password: '', session: process.env.TMUX_SESSION ?? 'main', ttlHours: 0, log, ingress: ingress.from })
+    } catch (e) {
+      log(`web: could not start the ingress page: ${e instanceof Error ? e.message : e}`)
     }
   }
   log(`tasks: watching ${TASKS_DIR}`)

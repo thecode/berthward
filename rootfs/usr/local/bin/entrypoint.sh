@@ -7,9 +7,6 @@ set -euo pipefail
 # end here, before anything reads them.
 unset BRIDGE_DISCORD_API BRIDGE_STATE_DIR BRIDGE_WORKDIR BRIDGE_TASKS_DIR MOUNTINFO SELF_MOUNTINFO CLAUDE_MD_DEST CLAUDE_MD_SHARE DOCKER_SOCK USERSCRIPTS_SCHEDULE
 
-SESSION="${TMUX_SESSION:-main}"
-RC_NAME="${REMOTE_CONTROL_NAME:-$(hostname)}"
-CONTINUE="${CONTINUE:-true}"
 # `host` starts its helper container from this container's own image. It is
 # looked up once here and handed on, so a host command does not have to ask
 # Docker each time. Empty (no Docker socket): `host` tries again itself and
@@ -34,6 +31,16 @@ fi
 # shellcheck source=/dev/null
 . "$PROFILE/profile.env"
 export BERTHWARD_PLATFORM BERTHWARD_PLATFORM_SERVER="$PLATFORM_SERVER"
+# A platform that hands over its settings or its storage in its own way turns
+# them into the variables and paths the rest of this script expects.
+if [ -f "$PROFILE/start.sh" ]; then
+  # shellcheck source=/dev/null
+  . "$PROFILE/start.sh"
+fi
+
+SESSION="${TMUX_SESSION:-main}"
+RC_NAME="${REMOTE_CONTROL_NAME:-$(hostname)}"
+CONTINUE="${CONTINUE:-true}"
 
 # ── Seed dotfiles into the persisted home on first run ───────────────────────
 [ -f /root/.tmux.conf ] || cp /usr/local/share/berthward/tmux.conf /root/.tmux.conf
@@ -97,10 +104,12 @@ fi
 # A task does not run until its content is approved on Discord. The platform's
 # examples are also reachable under one name on every platform, which is the
 # path CLAUDE.md and the documentation give.
-ln -sfn "$PROFILE/task-examples" "$SHARE/task-examples" 2>/dev/null || true
+if [ -d "$PROFILE/task-examples" ]; then
+  ln -sfn "$PROFILE/task-examples" "$SHARE/task-examples" 2>/dev/null || true
+fi
 if [ ! -d /workspace/tasks ]; then
   mkdir -p /workspace/tasks
-  cp -r "$PROFILE/task-examples/." /workspace/tasks/
+  [ ! -d "$PROFILE/task-examples" ] || cp -r "$PROFILE/task-examples/." /workspace/tasks/
 fi
 
 # ── Generate / refresh CLAUDE.md ─────────────────────────────────────────────
@@ -159,20 +168,25 @@ fi
 # ── Web terminal without Discord ─────────────────────────────────────────────
 # With the bridge, the web terminal is part of it and sign-ins are approved on
 # Discord. Without it, a long password is the only way in (see web-only.ts).
+# Under Home Assistant the terminal is also a sidebar panel, served through
+# ingress on a port of its own (WEB_INGRESS_PORT, set by the platform's start
+# step) with no sign-in of its own.
 WEB=off
-case "$(printf '%s' "${WEB_TERMINAL:-false}" | tr '[:upper:]' '[:lower:]')" in true|1|yes)
+WEB_WANTED=false
+case "$(printf '%s' "${WEB_TERMINAL:-false}" | tr '[:upper:]' '[:lower:]')" in true|1|yes) WEB_WANTED=true ;; esac
+if [ "$WEB_WANTED" = true ] || [ -n "${WEB_INGRESS_PORT:-}" ]; then
   if [ "$DISCORD" = on ]; then
     WEB=bridge
   elif [ "$INTERACTIVE" = false ]; then
     echo "Web terminal: not started, the interactive session is off."
-  elif [ -z "${WEB_PASSWORD:-}" ]; then
+  elif [ -z "${WEB_INGRESS_PORT:-}" ] && [ -z "${WEB_PASSWORD:-}" ]; then
     echo "Web terminal: not started. Without the Discord bridge it needs a Web Terminal Password (12 characters or more)."
   else
     claude-bridge web-only &
     WEB_PID=$!
     WEB=password
-  fi ;;
-esac
+  fi
+fi
 unset WEB_PASSWORD
 
 # What the health check should find running (see claude-health).
@@ -200,7 +214,11 @@ echo "Berthward is running."
 if [ "$INTERACTIVE" = true ]; then
   # The container's name as the host knows it (Unraid passes it in); the
   # hostname is the fallback and is often the same.
-  echo "  Attach: docker exec -it ${HOST_CONTAINERNAME:-$(hostname)} tmux attach -t $SESSION"
+  if [ -n "${WEB_INGRESS_PORT:-}" ]; then
+    echo "  Session: the Berthward panel in the Home Assistant sidebar"
+  else
+    echo "  Attach: docker exec -it ${HOST_CONTAINERNAME:-$(hostname)} tmux attach -t $SESSION"
+  fi
 else
   echo "  Session: off (Discord bridge only)"
 fi
@@ -214,13 +232,15 @@ case "$DISCORD" in
   failed) echo "  Discord: not started, see the message above" ;;
   *)      echo "  Discord: off (no bot token set)" ;;
 esac
+ATTACH_HOW=attach
+[ -z "${WEB_INGRESS_PORT:-}" ] || ATTACH_HOW="open the Berthward panel"
 # A claude.ai login leaves .credentials.json and an oauthAccount entry in .claude.json.
 if [ -z "${ANTHROPIC_API_KEY:-}" ] && [ ! -f /root/.claude/.credentials.json ] \
    && ! grep -qs oauthAccount /root/.claude.json; then
   if [ "$DISCORD" = on ]; then
-    echo "  Login:  not logged in yet — send /login to the bot on Discord, or attach and complete the login once"
+    echo "  Login:  not logged in yet — send /login to the bot on Discord, or $ATTACH_HOW and complete the login once"
   else
-    echo "  Login:  not logged in yet — attach and complete the login once"
+    echo "  Login:  not logged in yet — $ATTACH_HOW and complete the login once"
   fi
 fi
 
