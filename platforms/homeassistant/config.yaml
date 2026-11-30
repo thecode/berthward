@@ -20,7 +20,7 @@ boot: auto
 # Supervisor only and has no sign-in of its own.
 ingress: true
 ingress_port: 7683
-panel_icon: mdi:console
+panel_icon: mdi:lighthouse-on
 panel_title: Berthward
 panel_admin: true
 
