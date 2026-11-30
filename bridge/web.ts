@@ -14,8 +14,9 @@
 // TLS reverse proxy if it is reachable from anywhere but a trusted LAN.
 //
 // Under Home Assistant the page is also served through ingress, as a panel in
-// the sidebar: a second listener that answers the Supervisor only and has no
-// sign-in of its own, because Home Assistant has signed the user in. The page
+// the sidebar: a second listener that answers the Supervisor only. By default
+// it has no sign-in of its own, because Home Assistant has signed the user in;
+// the owner can ask for the Discord approval there as well. The page
 // names everything it loads by relative path, so it works under the path
 // ingress serves it at.
 import { createHash, randomBytes, randomInt, timingSafeEqual } from 'node:crypto'
@@ -42,6 +43,8 @@ export interface SignInInfo {
   viaUnfamiliar: boolean
   /** "City, Country (network)" for a public address, when the lookup is on. */
   location: string
+  /** The Home Assistant user who opened the panel; empty outside ingress. */
+  user: string
 }
 
 /**
@@ -137,8 +140,10 @@ export interface WebHost {
   geoLookup?: boolean
   /**
    * Home Assistant ingress: the Supervisor's address, the only client this
-   * listener answers. There is no sign-in: Home Assistant shows the panel to
-   * its signed-in administrators only, and nothing else can reach the port.
+   * listener answers. Without `approve` there is no sign-in: Home Assistant
+   * shows the panel to its signed-in administrators only, and nothing else
+   * can reach the port. With `approve`, each browser is approved on Discord
+   * as well.
    */
   ingress?: string
 }
@@ -377,8 +382,10 @@ interface PendingLogin {
 
 export function startWeb(host: WebHost) {
   const ingress = host.ingress ?? ''
+  /** Ingress without a sign-in of its own: whoever Home Assistant lets in is in. */
+  const open = ingress !== '' && !host.approve
   const passwordOnly = !host.approve
-  if (!ingress && passwordOnly && host.password.length < PASSWORD_ONLY_MIN) {
+  if (!open && passwordOnly && host.password.length < PASSWORD_ONLY_MIN) {
     throw new Error(`without Discord approval the web terminal needs a password of at least ${PASSWORD_ONLY_MIN} characters`)
   }
   /** address → wrong-password count and when the lock ends */
@@ -391,7 +398,7 @@ export function startWeb(host: WebHost) {
     idleSince: number
   }
   const sessions = new Map<string, Session>() // cookie value → session
-  /** Under ingress every terminal belongs to this one sign-in, which never ends. */
+  /** Under ingress without a sign-in, every terminal belongs to this one, which never ends. */
   const ingressSession: Session = { expires: Infinity, sockets: new Set(), idleSince: Date.now() }
   const logins = new Map<string, PendingLogin>()
   let recent: Array<{ at: number; ip: string }> = []
@@ -437,7 +444,7 @@ export function startWeb(host: WebHost) {
   }
   /** The sign-in a request belongs to, if any. */
   function sessionFor(req: Request): Session | undefined {
-    return ingress ? ingressSession : sessionOf(cookieOf(req))
+    return open ? ingressSession : sessionOf(cookieOf(req))
   }
   function signedIn(req: Request): boolean {
     return sessionFor(req) !== undefined
@@ -458,12 +465,24 @@ export function startWeb(host: WebHost) {
    * whatever the client claimed.
    */
   function addressOf(req: Request, socket: string): string {
-    if (!host.trustProxy) return socket
-    const last = (req.headers.get('x-forwarded-for') ?? '').split(',').pop()?.trim() ?? ''
-    return /^[0-9a-fA-F.:]{3,45}$/.test(last) ? last : socket
+    if (!host.trustProxy && !ingress) return socket
+    const chain = (req.headers.get('x-forwarded-for') ?? '').split(',').map(s => s.trim()).filter(Boolean)
+    // Under ingress two proxies added an entry each: Home Assistant the
+    // browser's address, then the Supervisor Home Assistant's own.
+    const entry = (ingress ? chain[chain.length - 2] : chain[chain.length - 1]) ?? ''
+    return /^[0-9a-fA-F.:]{3,45}$/.test(entry) ? entry : socket
   }
   function secureOf(req: Request): boolean {
-    return host.trustProxy === true && req.headers.get('x-forwarded-proto')?.split(',')[0].trim() === 'https'
+    return (host.trustProxy === true || ingress !== '') && req.headers.get('x-forwarded-proto')?.split(',')[0].trim() === 'https'
+  }
+  /**
+   * The path the cookie is for. Under ingress the page shares its origin with
+   * Home Assistant and every other app's panel, so the cookie is limited to
+   * this app's own ingress path and is not sent anywhere else.
+   */
+  function cookiePath(req: Request): string {
+    const path = ingress ? (req.headers.get('x-ingress-path') ?? '') : ''
+    return /^\/[A-Za-z0-9_\/-]{1,200}$/.test(path) ? path.replace(/\/+$/, '') || '/' : '/'
   }
   /** A browser only sends our own pages' requests with a matching Origin. */
   function sameOrigin(req: Request): boolean {
@@ -488,7 +507,7 @@ export function startWeb(host: WebHost) {
     // site (Unraid's WebUI button, a bookmark page), and Strict would not
     // send the cookie on that first request, asking for a new sign-in each
     // time. Cross-site POSTs and the WebSocket are covered by the Origin check.
-    return `${COOKIE}=${value}; HttpOnly; SameSite=Lax; Path=/${stay ? `; Max-Age=${ttl}` : ''}${secureOf(req) ? '; Secure' : ''}`
+    return `${COOKIE}=${value}; HttpOnly; SameSite=Lax; Path=${cookiePath(req)}${stay ? `; Max-Age=${ttl}` : ''}${secureOf(req) ? '; Secure' : ''}`
   }
 
   const server = Bun.serve<{ proc?: ReturnType<typeof Bun.spawn> }, never>({
@@ -531,7 +550,7 @@ export function startWeb(host: WebHost) {
           return new Response(
             page(
               'Claude session',
-              `<div id="bar"><span>Claude session</span><span id="state">connecting…</span><button id="lk" hidden title="Links on the screen, to open in a new tab">Links</button>${ingress ? '' : '<button id="out">Sign out</button>'}</div><div id="links" hidden></div><div id="t"></div>`,
+              `<div id="bar"><span>Claude session</span><span id="state">connecting…</span><button id="lk" hidden title="Links on the screen, to open in a new tab">Links</button>${open ? '' : '<button id="out">Sign out</button>'}</div><div id="links" hidden></div><div id="t"></div>`,
               ['assets/xterm.js', 'assets/addon-fit.js', 'assets/term.js'],
             ),
             { headers: headers('text/html') },
@@ -561,8 +580,8 @@ ${
         return json({ links: screenLinks(host.session) })
       }
 
-      // No sign-in under ingress: nothing below this line but the terminal.
-      if (ingress && url.pathname !== '/ws') return new Response('not found', { status: 404, headers: headers('text/plain') })
+      // Ingress without a sign-in: nothing below this line but the terminal.
+      if (open && url.pathname !== '/ws') return new Response('not found', { status: 404, headers: headers('text/plain') })
 
       if (req.method === 'POST' && url.pathname === '/login') {
         if (!sameOrigin(req)) return json({ error: 'Bad request.' }, 400)
@@ -611,7 +630,14 @@ ${
           browser: describeAgent(req.headers.get('user-agent') ?? ''),
           via: hostOf(req).replace(/[^A-Za-z0-9.:\[\]-]/g, '').slice(0, 80),
           location: '',
-          viaUnfamiliar: allowedHosts.size === 0 && !localName(name),
+          // Under ingress the name is the one Home Assistant is opened under,
+          // which is the owner's business and often a public one.
+          viaUnfamiliar: !ingress && allowedHosts.size === 0 && !localName(name),
+          user: ingress
+            ? (req.headers.get('x-remote-user-display-name') || req.headers.get('x-remote-user-name') || '')
+                .replace(/[^\p{L}\p{N} ._@-]/gu, '')
+                .slice(0, 60)
+            : '',
         }
         if (host.geoLookup && info.where === 'public internet') info.location = await lookupLocation(ip)
         host.log(`web: sign-in request from ${ip}${info.hostname ? ` (${info.hostname})` : ''}, ${info.browser}`)
@@ -644,7 +670,7 @@ ${
           sessions.delete(c)
           for (const ws of s.sockets) ws.close(4401, 'sign in')
         }
-        return json({ ok: true }, 200, { 'set-cookie': `${COOKIE}=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0` })
+        return json({ ok: true }, 200, { 'set-cookie': `${COOKIE}=; HttpOnly; SameSite=Lax; Path=${cookiePath(req)}; Max-Age=0` })
       }
 
       if (url.pathname === '/ws') {
@@ -707,7 +733,7 @@ ${
   })
   host.log(
     ingress
-      ? `web: terminal on port ${server.port} (Home Assistant ingress, no sign-in of its own)`
+      ? `web: terminal on port ${server.port} (Home Assistant ingress, ${open ? 'no sign-in of its own' : 'Discord approval'})`
       : `web: terminal on port ${server.port} (${passwordOnly ? 'password only' : host.password ? 'password + Discord approval' : 'Discord approval'}` +
           `${host.trustProxy ? ', behind a trusted proxy' : ''})`,
   )

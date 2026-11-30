@@ -171,6 +171,15 @@ fi
 # Under Home Assistant the terminal is also a sidebar panel, served through
 # ingress on a port of its own (WEB_INGRESS_PORT, set by the platform's start
 # step) with no sign-in of its own.
+# The panel can be set to need the Discord approval as well. Without the
+# bridge nobody could give it, so the panel is then not served at all.
+case "$(printf '%s' "${WEB_INGRESS_APPROVAL:-false}" | tr '[:upper:]' '[:lower:]')" in true|1|yes)
+  if [ -n "${WEB_INGRESS_PORT:-}" ] && [ "$DISCORD" != on ]; then
+    echo "Panel: not served. \"Panel needs Discord approval\" is on and the Discord bridge is not running. Set up the bridge, or turn the option off."
+    unset WEB_INGRESS_PORT
+    PANEL_REFUSED=true
+  fi ;;
+esac
 WEB=off
 WEB_WANTED=false
 case "$(printf '%s' "${WEB_TERMINAL:-false}" | tr '[:upper:]' '[:lower:]')" in true|1|yes) WEB_WANTED=true ;; esac
@@ -216,6 +225,8 @@ if [ "$INTERACTIVE" = true ]; then
   # hostname is the fallback and is often the same.
   if [ -n "${WEB_INGRESS_PORT:-}" ]; then
     echo "  Session: the Berthward panel in the Home Assistant sidebar"
+  elif [ "${PANEL_REFUSED:-false}" = true ]; then
+    echo "  Session: running, but the panel is not served, see the message above"
   else
     echo "  Attach: docker exec -it ${HOST_CONTAINERNAME:-$(hostname)} tmux attach -t $SESSION"
   fi

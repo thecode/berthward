@@ -418,3 +418,76 @@ describe('links on the screen', () => {
     t.srv.stop(true)
   })
 })
+
+describe('Home Assistant ingress with Discord approval', () => {
+  // What Home Assistant and the Supervisor add to a request for the panel.
+  const viaIngress = {
+    origin: 'http://homeassistant.local:8123',
+    'x-forwarded-host': 'homeassistant.local:8123',
+    'x-forwarded-for': '192.168.1.50, 172.30.32.1',
+    'x-ingress-path': '/api/hassio_ingress/tok_EN-1',
+    'x-remote-user-name': 'pat',
+    'x-remote-user-display-name': 'Pat <admin>',
+  }
+
+  test('the panel asks first, and the request names the browser and the Home Assistant user', async () => {
+    const t = serve({ ingress: '127.0.0.1' })
+    const page = await (await fetch(t.base + '/', { headers: viaIngress })).text()
+    expect(page).toContain('Sign in with Discord approval')
+    expect(page).not.toContain('id="t"')
+    expect((await fetch(t.base + '/assets/term.js', { headers: viaIngress })).status).toBe(401)
+    expect((await fetch(t.base + '/links', { headers: viaIngress })).status).toBe(401)
+    expect(await socketClose(t.base)).toBe(4401)
+
+    const { id, code } = (await (await t.login({}, viaIngress)).json()) as { id: string; code: string }
+    expect(t.asked[0].code).toBe(code)
+    // The browser's address is the entry Home Assistant added, not the Supervisor's.
+    expect(t.asked[0].ip).toBe('192.168.1.50')
+    expect(t.asked[0].user).toBe('Pat admin')
+    expect(t.asked[0].via).toBe('homeassistant.local:8123')
+    expect(t.asked[0].viaUnfamiliar).toBe(false)
+    expect(t.logs.join('\n')).toContain('Home Assistant ingress, Discord approval')
+    t.srv.stop(true)
+  })
+
+  test('after Allow the terminal opens, with Sign out, and the cookie is for this panel only', async () => {
+    const t = serve({ ingress: '127.0.0.1' })
+    const { id } = (await (await t.login({}, viaIngress)).json()) as { id: string }
+    const settled = await t.settle(id, viaIngress)
+    expect(settled.status).toBe('allowed')
+    expect(settled.cookie).toContain('Path=/api/hassio_ingress/tok_EN-1;')
+    const cookie = t.cookieValue(settled.cookie)
+    const page = await (await fetch(t.base + '/', { headers: { ...viaIngress, cookie } })).text()
+    expect(page).toContain('id="t"')
+    expect(page).toContain('Sign out')
+    const out = await fetch(t.base + '/logout', { method: 'POST', headers: { ...viaIngress, cookie } })
+    expect(out.headers.get('set-cookie')).toContain('Path=/api/hassio_ingress/tok_EN-1;')
+    expect(await (await fetch(t.base + '/', { headers: { ...viaIngress, cookie } })).text()).toContain('Sign in')
+    t.srv.stop(true)
+  })
+
+  test('Deny leaves the panel closed', async () => {
+    const t = serve({ ingress: '127.0.0.1' }, false)
+    const { id } = (await (await t.login({}, viaIngress)).json()) as { id: string }
+    const settled = await t.settle(id, viaIngress)
+    expect(settled.status).toBe('denied')
+    expect(settled.cookie).toBe('')
+    t.srv.stop(true)
+  })
+
+  test('a path that is not an ingress path is not used for the cookie', async () => {
+    const t = serve({ ingress: '127.0.0.1' })
+    const odd = { ...viaIngress, 'x-ingress-path': '/x; Domain=example.com' }
+    const { id } = (await (await t.login({}, odd)).json()) as { id: string }
+    expect((await t.settle(id, odd)).cookie).toContain('Path=/;')
+    t.srv.stop(true)
+  })
+
+  test('other addresses are still refused before any sign-in', async () => {
+    const t = serve({ ingress: '172.30.32.2' })
+    expect((await fetch(t.base + '/', { headers: viaIngress })).status).toBe(403)
+    expect((await t.login({}, viaIngress)).status).toBe(403)
+    expect(t.asked.length).toBe(0)
+    t.srv.stop(true)
+  })
+})

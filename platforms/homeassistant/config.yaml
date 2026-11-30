@@ -20,7 +20,7 @@ boot: auto
 # Supervisor only and has no sign-in of its own.
 ingress: true
 ingress_port: 7683
-panel_icon: mdi:console
+panel_icon: mdi:lighthouse-on
 panel_title: Berthward
 panel_admin: true
 
@@ -40,6 +40,7 @@ options:
   discord_require_mention: false
   discord_approval_timeout: 600
   discord_run_timeout: 60
+  panel_discord_approval: false
   web_terminal: false
   web_session_hours: 12
 schema:
@@ -56,6 +57,7 @@ schema:
   anthropic_api_key: password?
   interactive_session: bool
   resume_conversation: bool
+  panel_discord_approval: bool
   web_terminal: bool
   web_password: password?
   web_session_hours: int(0,720)
