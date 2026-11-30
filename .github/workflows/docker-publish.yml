@@ -124,15 +124,18 @@ jobs:
       # Unraid runs on x86-64 only; Home Assistant also runs on 64-bit ARM
       # (Raspberry Pi, Green, Yellow), so the published image is built for
       # both. The ARM build runs emulated, which is why the tests above use
-      # the x86-64 image only.
+      # the x86-64 image only. It takes about ten minutes, so a pull request
+      # skips it: it runs on main, where a break shows before the release,
+      # on a release tag and on a run started by hand.
       - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
+        if: github.event_name != 'pull_request'
         with:
           platforms: arm64
 
       - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
-          platforms: linux/amd64,linux/arm64
+          platforms: ${{ github.event_name == 'pull_request' && 'linux/amd64' || 'linux/amd64,linux/arm64' }}
           push: ${{ startsWith(github.ref, 'refs/tags/v') }}
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
