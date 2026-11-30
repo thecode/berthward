@@ -46,7 +46,13 @@ try {
       allowedHosts: (process.env.WEB_ALLOWED_HOSTS ?? '').split(/[\s,]+/).filter(Boolean),
     })
   }
-  if (ingress) startWeb({ port: ingress.port, password: '', session, ttlHours: 0, log, ingress: ingress.from })
+  // The entrypoint does not ask for the panel here when it needs Discord
+  // approval; checked again, so that a panel that must ask is never open.
+  if (ingress && flag('WEB_INGRESS_APPROVAL')) {
+    log('the panel is not served: it needs Discord approval, and the Discord bridge is not running.')
+  } else if (ingress) {
+    startWeb({ port: ingress.port, password: '', session, ttlHours: 0, log, ingress: ingress.from })
+  }
 } catch (e) {
   log(`could not start: ${e instanceof Error ? e.message : e}`)
   process.exit(1)

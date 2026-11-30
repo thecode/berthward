@@ -34,6 +34,15 @@ administrators see it, and whoever can open it can use that session, which
 runs as root inside the app's container. Permission prompts of that session
 are answered in the panel itself, not on Discord.
 
+By default the panel has no sign-in of its own: being signed in to Home
+Assistant as an administrator is enough. Turn on **Panel needs Discord
+approval** to have each browser approved on Discord as well. The panel then
+shows a sign-in page with a code, the request on Discord shows the same code,
+the browser's address and the Home Assistant user, and only your **Allow**
+opens the session. A sign-in lasts for the hours set under **Web terminal
+stay signed in**, and **Sign out** in the panel ends it. This needs the
+Discord bridge: without it nobody could approve, so the panel is not served.
+
 While the screen shows a link, a **Links** button in the bar lists the links
 and opens one in a new tab. Paste with Shift+Insert. When Claude offers "c to copy", the text
 reaches your clipboard only if you open Home Assistant over https.

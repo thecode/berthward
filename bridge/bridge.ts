@@ -203,6 +203,7 @@ async function approveWebSignIn(info: SignInInfo): Promise<SignInAnswer> {
     `From: \`${info.ip}\`${info.hostname ? ` (${info.hostname})` : ''}, ${info.where}\n` +
     (info.location ? `Location (approximate): ${info.location}\n` : '') +
     `Browser: ${info.browser}\n` +
+    (info.user ? `Home Assistant user: ${info.user}\n` : '') +
     (info.via ? `Page opened at: \`${info.via}\`\n` : '') +
     (info.viaUnfamiliar
       ? '⚠️ That is a public host name. Deny unless it is the address you use for this page. To accept only your own names, set **Web Terminal Host Names**.\n'
@@ -1134,7 +1135,17 @@ client.once(Events.ClientReady, c => {
   const ingress = ingressFromEnv(process.env)
   if (ingress && !/^(false|0|no|off)$/i.test(process.env.INTERACTIVE_SESSION ?? '')) {
     try {
-      startWeb({ port: ingress.port, password: '', session: process.env.TMUX_SESSION ?? 'main', ttlHours: 0, log, ingress: ingress.from })
+      // "Panel needs Discord approval": the sign-in of the port's page, in the panel.
+      const approval = /^(true|1|yes)$/i.test(process.env.WEB_INGRESS_APPROVAL ?? '')
+      startWeb({
+        port: ingress.port,
+        password: '',
+        session: process.env.TMUX_SESSION ?? 'main',
+        ttlHours: approval ? parseSessionHours(process.env.WEB_SESSION_HOURS) : 0,
+        log,
+        ingress: ingress.from,
+        ...(approval ? { approve: approveWebSignIn } : {}),
+      })
     } catch (e) {
       log(`web: could not start the ingress page: ${e instanceof Error ? e.message : e}`)
     }

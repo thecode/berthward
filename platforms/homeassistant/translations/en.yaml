@@ -38,6 +38,9 @@ configuration:
   resume_conversation:
     name: Resume conversation
     description: Continue the last conversation when the app starts.
+  panel_discord_approval:
+    name: Panel needs Discord approval
+    description: Opening the Claude session in the sidebar panel also needs your Allow on Discord, once per browser for the hours set below. Needs the Discord bridge; without it the panel is not served.
   web_terminal:
     name: Web terminal on its own port
     description: Also serve the Claude session on port 7682, outside Home Assistant, with its own sign-in. Set the port under Network as well.
@@ -46,6 +49,6 @@ configuration:
     description: For the port above. Required (12 characters or more) when the Discord bridge is off.
   web_session_hours:
     name: Web terminal stay signed in
-    description: Hours a browser stays signed in on the port above. 0 means only while the page is open.
+    description: Hours a browser stays signed in, on the port above and in the panel when it needs Discord approval. 0 means only while the page is open.
 network:
   7682/tcp: The Claude session outside Home Assistant (optional)

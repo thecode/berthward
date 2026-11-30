@@ -44,6 +44,7 @@ if [ -f "$OPTIONS" ]; then
   option WEB_TERMINAL web_terminal
   option WEB_PASSWORD web_password
   option WEB_SESSION_HOURS web_session_hours
+  option WEB_INGRESS_APPROVAL panel_discord_approval
 fi
 
 # The Claude session as a panel in the sidebar: served through ingress on this
