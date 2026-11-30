@@ -18,7 +18,7 @@ expect_not_contains() { if grep -qF -- "$2" "$1"; then fail "unexpected: $2"; el
 
 # ── Fixtures ─────────────────────────────────────────────────────────────────
 mkdir -p "$TMP/bin" "$TMP/share"
-cp -r "$SHARE/claude-md" "$TMP/share/"
+cp -r "$SHARE/claude-md" "$SHARE/platforms" "$TMP/share/"
 cp "$BIN/host" "$BIN/self-image" "$TMP/bin/"
 chmod +x "$TMP/bin/host" "$TMP/bin/self-image"
 # What the entrypoint hands to `host`: the image the helper is started from.
@@ -139,6 +139,24 @@ echo "scanner: full scan in host network mode"
 rm -f "$TMP/CLAUDE.md"
 write_scan "$OWN_NETNS"
 run_generator
+# The rules are the shared base.md with the platform's sections put in.
+expect_contains "$TMP/CLAUDE.md" "You are Claude Code running inside a Docker container on an Unraid server."
+expect_contains "$TMP/CLAUDE.md" "the bridge is on (a Discord bot token in the template)."
+# shellcheck disable=SC2016  # backticks are part of the text
+expect_contains "$TMP/CLAUDE.md" '  container as root: use `host <command>` for host commands, keep it'
+expect_not_contains "$TMP/CLAUDE.md" "{{"
+missing=""
+for name in $(grep -o '{{[a-z][a-z0-9-]*}}' "$SHARE/claude-md/base.md" | tr -d '{}' | sort -u); do
+  [ -s "$SHARE/platforms/unraid/claude-md/$name.md" ] || missing="$missing $name"
+done
+if [ -z "$missing" ]; then pass "the Unraid profile has every section base.md names"; else fail "the Unraid profile lacks:$missing"; fi
+# A section the platform does not have leaves no line behind, and words
+# inside a line leave the rest of the line.
+mkdir -p "$TMP/bare/claude-md" "$TMP/bare/platforms/none/claude-md"
+printf 'one\n{{absent}}\ntwo {{absent}}words\n' > "$TMP/bare/claude-md/base.md"
+: > "$TMP/bare/platforms/none/scan.sh"
+BERTHWARD_PLATFORM=none CLAUDE_MD_SHARE="$TMP/bare" CLAUDE_MD_DEST="$TMP/bare.md" bash "$BIN/generate-claude-md.sh" >/dev/null
+if [ "$(head -3 "$TMP/bare.md")" = "$(printf 'one\ntwo words\n')" ]; then pass "a section the platform lacks leaves nothing behind"; else fail "missing section handled wrongly: $(head -3 "$TMP/bare.md")"; fi
 expect_contains "$TMP/CLAUDE.md" "Unraid 7.0.1"
 expect_contains "$TMP/CLAUDE.md" "tank 10.9T 4.2T 6.7T ONLINE"
 expect_contains "$TMP/CLAUDE.md" "nvme 1.8T 900G 900G ONLINE"
@@ -621,6 +639,11 @@ expect_allowed 'host ls -la /boot/config/plugins/'
 expect_allowed 'docker compose down'
 expect_allowed 'docker run --rm -v /mnt/user/media:/media:ro alpine ls /media'
 
+echo "guard: the block message names the platform"
+blocked_msg() { jq -cn '{tool_name:"Bash",tool_input:{command:"wipefs -a /dev/sdb"}}' | { bash "$BIN/claude-guard" >/dev/null; } 2>&1 || true; }
+if blocked_msg | grep -qF "run it themselves from the Unraid terminal."; then pass "block message says Unraid terminal"; else fail "block message wrong: $(blocked_msg)"; fi
+if BERTHWARD_PLATFORM=none blocked_msg | grep -qF "run it themselves from the terminal."; then pass "block message without a profile names no platform"; else fail "block message without a profile wrong"; fi
+
 echo "guard: unparsable hook input fails closed"
 if echo 'not json' | bash "$BIN/claude-guard" 2>/dev/null; then
   fail "guard allowed unparsable input"
@@ -704,14 +727,22 @@ if PATH="$TMP/bin:$PATH" bash "$BIN/inspect" --format '{{.Config.Env}}' plex >/d
 if PATH="$TMP/bin:$PATH" bash "$BIN/inspect" missing >/dev/null 2>&1; then fail "inspect of a missing container succeeded"; else pass "inspect passes docker's failure on"; fi
 
 echo "shipped permissions"
-if jq -e '.permissions.allow | index("Bash(docker inspect *)") == null and index("Bash(inspect *)") != null' "$SHARE/settings.json" >/dev/null; then pass "plain docker inspect is not allowed silently"; else fail "docker inspect still on the allow list"; fi
-if jq -e '.permissions.ask | index("Bash(docker inspect *)") != null' "$SHARE/settings.json" >/dev/null; then pass "plain docker inspect asks"; else fail "docker inspect missing from the ask list"; fi
+# What an Unraid install is given: the common settings with the Unraid part.
+SHIPPED="$TMP/settings.json"
+bash "$BIN/claude-settings-join" "$SHARE/settings.json" "$SHARE/platforms/unraid/settings.json" > "$SHIPPED"
+if jq -e '[.permissions.allow, .permissions.deny, .permissions.ask] | all(length == (unique | length))' "$SHIPPED" >/dev/null; then pass "no entry is on a shipped list twice"; else fail "the common and the Unraid settings share an entry"; fi
+if jq -e '.permissions.defaultMode == "default" and .permissions.disableBypassPermissionsMode == "disable" and (.hooks.PreToolUse | length) == 1' "$SHIPPED" >/dev/null; then pass "the joined settings keep the mode and the guard hook"; else fail "the joined settings lost a common key"; fi
+if jq -e '.permissions.allow | index("Bash(discord-send *)") != null and index("Bash(host zpool status *)") != null' "$SHIPPED" >/dev/null; then pass "common and platform allow entries are both there"; else fail "the joined allow list is incomplete"; fi
+if jq -e 'keys == ["permissions"] and (.permissions | keys - ["allow", "ask", "deny"] == [])' "$SHARE/platforms/unraid/settings.json" >/dev/null; then pass "the Unraid part holds permission lists only"; else fail "the Unraid settings carry more than permission lists"; fi
+if bash "$BIN/claude-settings-join" "$SHARE/settings.json" >/dev/null 2>&1; then fail "claude-settings-join accepted one file"; else pass "claude-settings-join needs both files"; fi
+if jq -e '.permissions.allow | index("Bash(docker inspect *)") == null and index("Bash(inspect *)") != null' "$SHIPPED" >/dev/null; then pass "plain docker inspect is not allowed silently"; else fail "docker inspect still on the allow list"; fi
+if jq -e '.permissions.ask | index("Bash(docker inspect *)") != null' "$SHIPPED" >/dev/null; then pass "plain docker inspect asks"; else fail "docker inspect missing from the ask list"; fi
 for f in shadow smbpasswd 'ssh/**' 'ssl/**' 'wireguard/**'; do
-  if jq -e --arg r "Read(//host/boot/config/$f)" '.permissions.deny | index($r) != null' "$SHARE/settings.json" >/dev/null; then pass "reading $f is refused"; else fail "no deny rule for $f"; fi
+  if jq -e --arg r "Read(//host/boot/config/$f)" '.permissions.deny | index($r) != null' "$SHIPPED" >/dev/null; then pass "reading $f is refused"; else fail "no deny rule for $f"; fi
 done
-if jq -e '.permissions.ask | index("Read(//host/boot/config/plugins/dockerMan/templates-user/**)") != null' "$SHARE/settings.json" >/dev/null; then pass "reading saved templates asks"; else fail "no ask rule for templates"; fi
-if jq -e '.permissions.ask | index("Read(//proc/*/environ)") != null' "$SHARE/settings.json" >/dev/null; then pass "reading a process environment asks"; else fail "no ask rule for /proc/*/environ"; fi
-if jq -e '.permissions.allow | index("Read(//host/boot/**)") != null' "$SHARE/settings.json" >/dev/null; then pass "the rest of the flash drive is free to read"; else fail "no allow rule for the flash drive"; fi
+if jq -e '.permissions.ask | index("Read(//host/boot/config/plugins/dockerMan/templates-user/**)") != null' "$SHIPPED" >/dev/null; then pass "reading saved templates asks"; else fail "no ask rule for templates"; fi
+if jq -e '.permissions.ask | index("Read(//proc/*/environ)") != null' "$SHIPPED" >/dev/null; then pass "reading a process environment asks"; else fail "no ask rule for /proc/*/environ"; fi
+if jq -e '.permissions.allow | index("Read(//host/boot/**)") != null' "$SHIPPED" >/dev/null; then pass "the rest of the flash drive is free to read"; else fail "no allow rule for the flash drive"; fi
 
 # ── Test switches ────────────────────────────────────────────────────────────
 echo "test switches"
@@ -723,7 +754,7 @@ if grep -qE '^COPY bridge/ ' <(sed -n '/^FROM .* AS runtime/,/^FROM runtime AS t
 
 # ── Settings merge ───────────────────────────────────────────────────────────
 echo "settings merge"
-DEFAULTS="$SHARE/settings.json"
+DEFAULTS="$SHIPPED"
 merge() { bash "$BIN/claude-settings-merge" "$DEFAULTS" "$1"; }
 has_guard() { jq -e '[.hooks.PreToolUse[].hooks[].command] | index("/usr/local/bin/claude-guard") != null' "$1" >/dev/null; }
 
@@ -785,7 +816,7 @@ if [ "$(jq -S . "$TMP/merged2.json")" = "$(jq -S . "$TMP/merged3.json")" ]; then
 # The real script, with a stand-in `host` that answers the SMART query with a
 # fixture and the disk list with Unraid's names.
 echo "example task: disk-health"
-DISK_HEALTH="$SHARE/task-examples/disk-health/check.sh"
+DISK_HEALTH="$SHARE/platforms/unraid/task-examples/disk-health/check.sh"
 mkdir -p "$TMP/dhbin"
 cat > "$TMP/dhbin/host" <<'FAKE'
 #!/bin/bash
@@ -866,7 +897,7 @@ if [ "$rc" = 2 ] && [[ $out == *"unknown argument --wake"* ]]; then pass "an unk
 # The real script, with a stand-in `host` that answers from three files: what
 # `zpool status -x` says, the pool list and `mdcmd status`.
 echo "example task: pool-health"
-POOL_HEALTH="$SHARE/task-examples/pool-health/check.sh"
+POOL_HEALTH="$SHARE/platforms/unraid/task-examples/pool-health/check.sh"
 mkdir -p "$TMP/phbin"
 cat > "$TMP/phbin/host" <<'FAKE'
 #!/bin/bash
@@ -942,7 +973,7 @@ PH_ARGS=--wake run_ph "$TMP/ph-good"
 if [ "$rc" = 2 ] && [[ $out == *"unknown argument --wake"* ]]; then pass "an unknown argument is refused"; else fail "pool-health with an unknown argument: rc=$rc $out"; fi
 
 for example in pool-health disk-health; do
-  if [ "$(jq -r .highlight "$SHARE/task-examples/$example/task.json")" = diff ]; then pass "$example asks for its output to be coloured as a diff"; else fail "$example/task.json has no \"highlight\": \"diff\""; fi
+  if [ "$(jq -r .highlight "$SHARE/platforms/unraid/task-examples/$example/task.json")" = diff ]; then pass "$example asks for its output to be coloured as a diff"; else fail "$example/task.json has no \"highlight\": \"diff\""; fi
 done
 
 # ── Template change log from the release notes ───────────────────────────────

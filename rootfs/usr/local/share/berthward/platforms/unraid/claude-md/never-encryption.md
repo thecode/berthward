@@ -1,0 +1,1 @@
+- Run `zfs unload-key` or `zfs unmount` on encrypted datasets unless the user specifically asks

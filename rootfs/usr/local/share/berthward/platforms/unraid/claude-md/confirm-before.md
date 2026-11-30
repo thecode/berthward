@@ -1,0 +1,6 @@
+- Deleting containers, images, or volumes (`docker rm`, `docker rmi`, `docker system prune`)
+- Any destructive storage operation (`zfs destroy`, `zfs rollback`, `btrfs subvolume delete`, `rm -rf`)
+- Modifying boot configuration (`/host/boot/config/`)
+- Changing network settings
+- Restarting containers in bulk
+- Plugin install or removal

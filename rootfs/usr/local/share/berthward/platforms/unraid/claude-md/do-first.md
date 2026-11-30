@@ -1,0 +1,1 @@
+- Use read-only commands first when troubleshooting (`logs <container>`, `inspect <container>`, `host zpool status`, `host btrfs fi show`, `cat`)

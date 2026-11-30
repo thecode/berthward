@@ -19,6 +19,22 @@ unset HOST_HELPER_IMAGE
 BERTHWARD_SELF_IMAGE=$(self-image 2>/dev/null || true)
 export BERTHWARD_SELF_IMAGE
 
+# ── Platform profile ─────────────────────────────────────────────────────────
+# What differs from one platform to the next sits in one folder per platform:
+# its part of the settings, its sections of CLAUDE.md, its scan and its
+# example tasks. The name and the words for it are handed on to the bridge
+# and the guard.
+SHARE=/usr/local/share/berthward
+BERTHWARD_PLATFORM=$(berthward-platform)
+PROFILE=$SHARE/platforms/$BERTHWARD_PLATFORM
+if [ ! -f "$PROFILE/profile.env" ]; then
+  echo "Unknown platform '$BERTHWARD_PLATFORM' (BERTHWARD_PLATFORM). Remove the variable, or set it to one of: $(cd "$SHARE/platforms" && echo *)"
+  exit 64
+fi
+# shellcheck source=/dev/null
+. "$PROFILE/profile.env"
+export BERTHWARD_PLATFORM BERTHWARD_PLATFORM_SERVER="$PLATFORM_SERVER"
+
 # ── Seed dotfiles into the persisted home on first run ───────────────────────
 [ -f /root/.tmux.conf ] || cp /usr/local/share/berthward/tmux.conf /root/.tmux.conf
 
@@ -28,10 +44,14 @@ export BERTHWARD_SELF_IMAGE
 # date (version stamp), merge them underneath the user's keys once. A key the
 # user removes afterwards stays removed. Allow entries that are new since the
 # install's stamp are added, and the user is told which (log, and Discord).
-SETTINGS_DEFAULT=/usr/local/share/berthward/settings.json
+# The shipped settings are the common part with the platform's part laid over
+# it.
+mkdir -p /run/berthward
+SETTINGS_DEFAULT=/run/berthward/settings.json
+claude-settings-join "$SHARE/settings.json" "$PROFILE/settings.json" > "$SETTINGS_DEFAULT"
 SETTINGS=/root/.claude/settings.json
 SETTINGS_STAMP=/root/.claude/.berthward-settings-version
-ALLOW_VERSIONS=/usr/local/share/berthward/allow-versions.json
+ALLOW_VERSIONS=$SHARE/allow-versions.json
 # An install that came from claude-unraid-manager, which this is based on,
 # keeps its stamp.
 OLD_STAMP=/root/.claude/.claude-unraid-manager-settings-version
@@ -74,10 +94,13 @@ fi
 
 # ── Seed the example monitoring tasks on first run ───────────────────────────
 # Only when there is no tasks folder yet, so deleted examples stay deleted.
-# A task does not run until its content is approved on Discord.
+# A task does not run until its content is approved on Discord. The platform's
+# examples are also reachable under one name on every platform, which is the
+# path CLAUDE.md and the documentation give.
+ln -sfn "$PROFILE/task-examples" "$SHARE/task-examples" 2>/dev/null || true
 if [ ! -d /workspace/tasks ]; then
   mkdir -p /workspace/tasks
-  cp -r /usr/local/share/berthward/task-examples/. /workspace/tasks/
+  cp -r "$PROFILE/task-examples/." /workspace/tasks/
 fi
 
 # ── Generate / refresh CLAUDE.md ─────────────────────────────────────────────

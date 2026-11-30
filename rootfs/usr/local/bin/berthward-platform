@@ -1,0 +1,7 @@
+#!/bin/bash
+# berthward-platform — prints the name of the platform this container runs on.
+#
+# The name picks the profile in /usr/local/share/berthward/platforms/<name>/:
+# the platform's part of the settings, its sections of CLAUDE.md, its scan
+# and its example tasks. Unraid unless BERTHWARD_PLATFORM names another one.
+echo "${BERTHWARD_PLATFORM:-unraid}"

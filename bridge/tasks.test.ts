@@ -6,7 +6,7 @@ import { afterEach, describe, expect, test } from 'bun:test'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { BODY_GRACE_MS, Tasks } from './tasks'
+import { BODY_GRACE_MS, Tasks, promptTaskSystem } from './tasks'
 
 const cleanup: string[] = []
 afterEach(() => {
@@ -478,5 +478,20 @@ describe('the output block', () => {
     const t = await approved("echo '```'; echo '**bold**'\n", 'diff')
     await t.tickAndRun('disk', ELEVEN)
     expect(t.posts.at(-1)!.text.match(/```/g)?.length).toBe(2)
+  })
+})
+
+describe('what a prompt task is told', () => {
+  test('the platform is named as the start script gave it', () => {
+    expect(promptTaskSystem('an Unraid server')).toStartWith('This is a scheduled monitoring task on an Unraid server. Nobody is present')
+  })
+  test('without a platform it still reads as a sentence', () => {
+    const before = process.env.BERTHWARD_PLATFORM_SERVER
+    delete process.env.BERTHWARD_PLATFORM_SERVER
+    try {
+      expect(promptTaskSystem()).toStartWith('This is a scheduled monitoring task on a server. ')
+    } finally {
+      if (before !== undefined) process.env.BERTHWARD_PLATFORM_SERVER = before
+    }
   })
 })

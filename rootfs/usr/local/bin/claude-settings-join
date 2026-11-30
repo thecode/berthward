@@ -1,0 +1,21 @@
+#!/bin/bash
+# claude-settings-join <common.json> <platform.json>
+#
+# Prints the shipped settings for one platform: the common settings with the
+# platform's part laid over them. The allow, deny and ask lists are joined,
+# the common entries first; for any other key the platform's value wins.
+# The entrypoint hands the result to claude-settings-merge as the defaults.
+set -euo pipefail
+
+if [ $# -ne 2 ]; then
+  echo "usage: claude-settings-join <common.json> <platform.json>" >&2
+  exit 64
+fi
+
+jq -s '
+  .[0] as $common | .[1] as $platform |
+  ($common * $platform)
+  | .permissions.allow = (($common.permissions.allow // []) + ($platform.permissions.allow // []))
+  | .permissions.deny  = (($common.permissions.deny  // []) + ($platform.permissions.deny  // []))
+  | .permissions.ask   = (($common.permissions.ask   // []) + ($platform.permissions.ask   // []))
+' "$1" "$2"
