@@ -451,7 +451,7 @@ Where things are in this repository:
 
 | Path | What |
 |---|---|
-| `rootfs/` | Files the image adds, laid out as they sit in the container: helpers in `usr/local/bin`, shipped settings, the base `CLAUDE.md` and the example tasks in `usr/local/share/berthward` |
+| `rootfs/` | Files the image adds, laid out as they sit in the container: helpers in `usr/local/bin`; in `usr/local/share/berthward` the common settings and the shared `CLAUDE.md` rules, and under `platforms/<name>/` there what belongs to one platform: its part of the settings, its `CLAUDE.md` sections, its scan and its example tasks |
 | `bridge/` | The Discord bridge and the web terminal (Bun), with their tests |
 | `platforms/` | Packaging per platform; so far the Unraid template |
 | `tests/` | Tests for the scanner, the guard, the helpers and the settings merge |

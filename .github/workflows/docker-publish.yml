@@ -25,7 +25,7 @@ jobs:
       - name: shellcheck
         run: |
           cd rootfs/usr/local
-          shellcheck -s bash bin/* share/berthward/bashrc share/berthward/task-examples/pool-health/check.sh share/berthward/task-examples/disk-health/check.sh ../../../tests/run.sh ../../../platforms/unraid/template-changes.sh
+          shellcheck -s bash bin/* share/berthward/bashrc share/berthward/platforms/unraid/scan.sh share/berthward/platforms/unraid/task-examples/pool-health/check.sh share/berthward/platforms/unraid/task-examples/disk-health/check.sh ../../../tests/run.sh ../../../platforms/unraid/template-changes.sh
 
       - name: Scanner and guard tests
         run: bash tests/run.sh
@@ -96,7 +96,8 @@ jobs:
           # With a read-write /host/boot (fixture mountinfo) the same command must ask, proving the mountinfo check works inside the image.
           docker run --rm -e MOUNTINFO=/tmp/mi berthward:smoke bash -c 'printf "1 0 8:1 /boot /host/boot rw,relatime - vfat /dev/sda1 rw\n" > /tmp/mi; echo "{\"tool_input\":{\"command\":\"host sh -c \\\"echo x > /boot/config/go\\\"\"}}" | claude-guard | jq -e ".hookSpecificOutput.permissionDecision == \"ask\""'
           docker run --rm berthward:smoke bash -n /usr/local/bin/host
-          docker run --rm berthward:smoke claude-settings-merge /usr/local/share/berthward/settings.json /usr/local/share/berthward/settings.json >/dev/null
+          # The shipped settings for Unraid: the common part and the platform's part join, and the result merges.
+          docker run --rm berthward:smoke bash -c 'cd /usr/local/share/berthward && claude-settings-join settings.json platforms/unraid/settings.json > /tmp/s.json && jq -e ".permissions.allow | index(\"Bash(host zpool status *)\") != null and index(\"Bash(discord-send *)\") != null" /tmp/s.json >/dev/null && claude-settings-merge /tmp/s.json /tmp/s.json >/dev/null'
           docker run --rm berthward:smoke bash -c 'grep -q "tmux attach" /etc/bash.bashrc && bash -n /etc/bash.bashrc'
           # The entrypoint's tmux calls, with the image's own tmux version.
           docker run --rm berthward:smoke bash -c 'tmux new-session -d -s main -c /workspace && tmux has-session -t "=main" && tmux send-keys -t "=main:" "true" C-m && tmux kill-server'

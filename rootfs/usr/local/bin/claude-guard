@@ -72,10 +72,14 @@ for rule in "${rules[@]}"; do
   label=${rule%%|*}
   regex=${rule#*|}
   if printf '%s\n' "$norm" | grep -Eq -- "$regex"; then
+    # The platform's name, for the message (platforms/<name>/profile.env).
+    PLATFORM_LABEL=
+    # shellcheck source=/dev/null
+    . "$(dirname "$0")/../share/berthward/platforms/$("$(dirname "$0")/berthward-platform")/profile.env" 2>/dev/null || true
     {
       echo "claude-guard blocked this command: $label."
       echo "This class of command is never run from this container, even when asked."
-      echo "If the user really wants it, they should run it themselves from the Unraid terminal."
+      echo "If the user really wants it, they should run it themselves from the ${PLATFORM_LABEL:+$PLATFORM_LABEL }terminal."
       echo "The guard is registered in ~/.claude/settings.json (hooks.PreToolUse)."
     } >&2
     exit 2

@@ -60,8 +60,9 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 
 # Everything else the image adds is under rootfs/, laid out as it sits in the
 # container: helpers in /usr/local/bin, and in /usr/local/share/berthward the
-# base CLAUDE.md with its snippets, the shipped settings, the example tasks,
-# tmux.conf and bashrc.
+# shared CLAUDE.md rules, the common settings, tmux.conf and bashrc, plus one
+# folder per platform under platforms/ with that platform's part of the
+# settings, its CLAUDE.md sections, its scan and its example tasks.
 COPY rootfs/ /
 # Interactive shells (Console button, docker exec -it ... bash) attach to the
 # Claude session. System-wide so it applies regardless of the persisted home.
@@ -69,6 +70,7 @@ RUN printf '\n' >> /etc/bash.bashrc && cat /usr/local/share/berthward/bashrc >> 
     && chmod +x /usr/local/bin/entrypoint.sh /usr/local/bin/generate-claude-md.sh \
              /usr/local/bin/host /usr/local/bin/boot-mode /usr/local/bin/logs /usr/local/bin/inspect /usr/local/bin/claude-guard \
              /usr/local/bin/claude-session /usr/local/bin/claude-settings-merge \
+             /usr/local/bin/claude-settings-join /usr/local/bin/berthward-platform \
              /usr/local/bin/claude-bridge /usr/local/bin/claude-health /usr/local/bin/discord-send
 
 # IS_SANDBOX is deliberately not set: it only serves to allow

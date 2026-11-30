@@ -9,6 +9,20 @@ everywhere; what differs is how a platform installs it.
 
 Planned: TrueNAS, plain Docker (a compose file) and Home Assistant.
 
+What the running container does differently on each platform is not here but
+in the image, in `rootfs/usr/local/share/berthward/platforms/<name>/`:
+
+| File | What it is |
+|---|---|
+| `profile.env` | The platform's name as the shared code words it |
+| `settings.json` | The platform's allow, deny and ask entries, joined with the common `settings.json` at start |
+| `claude-md/` | The platform's sections of `CLAUDE.md`; `{{name}}` in the shared `base.md` stands for `claude-md/<name>.md` |
+| `scan.sh`, `snippets/` | What is printed under "Detected Environment" |
+| `task-examples/` | The example tasks a new install starts with |
+
+The container uses the `unraid` profile unless `BERTHWARD_PLATFORM` names
+another one.
+
 ## Unraid: where Community Applications reads the template
 
 Community Applications does not read this repository. It reads

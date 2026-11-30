@@ -67,8 +67,12 @@ interface TasksState {
   runs: Record<string, TaskRunState & { lastRun?: number; lastResult?: string }>
 }
 
-const PROMPT_TASK_SYSTEM = [
-  'This is a scheduled monitoring task on an Unraid server. Nobody is present: you cannot ask questions, and any tool call that would need permission is denied, so use read-only commands.',
+/**
+ * What a prompt task is told about its run. `server` names the platform
+ * ("an Unraid server"); the start script takes it from the platform's profile.
+ */
+export const promptTaskSystem = (server = process.env.BERTHWARD_PLATFORM_SERVER || 'a server'): string => [
+  `This is a scheduled monitoring task on ${server}. Nobody is present: you cannot ask questions, and any tool call that would need permission is denied, so use read-only commands.`,
   'If there is nothing the owner needs to know, reply with exactly: OK',
   'Otherwise reply with a short report for Discord (it renders bold, lists and code blocks, not tables): lead with what needs attention, then the evidence. Do not describe what you checked when all is well.',
 ].join('\n')
@@ -332,7 +336,7 @@ export class Tasks {
         // Read-only: the allow list would let it write in the workspace.
         '--disallowedTools', 'Edit', 'Write', 'NotebookEdit',
         '--no-session-persistence',
-        '--append-system-prompt', PROMPT_TASK_SYSTEM,
+        '--append-system-prompt', promptTaskSystem(),
         ...(this.host.model ? ['--model', this.host.model] : []),
       ]
       const r = await this.exec(['claude', ...args], this.host.workdir, {}, t.body, t.config.timeout)
