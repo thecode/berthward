@@ -51,6 +51,12 @@ fi
 # port, to the Supervisor only (see config.yaml and bridge/web.ts).
 export WEB_INGRESS_PORT=7683
 
-# Nothing in this release talks to Home Assistant yet, so the token that would
-# let it is not handed on to Claude or to anything else started from here.
+# The Supervisor's token opens Home Assistant's whole API, changes included.
+# It goes into a file that only `hactl` reads, and out of the environment, so
+# Claude and what it starts do not inherit it. Reading the file is refused
+# (settings.json) and a command that names it asks first (claude-guard). Like
+# the bot token, this is not a boundary: the token stays in the container's
+# configuration and in the environment of anything `docker exec` starts.
+mkdir -p /run/berthward
+(umask 077 && printf '%s' "${SUPERVISOR_TOKEN:-}" > /run/berthward/supervisor-token)
 unset SUPERVISOR_TOKEN

@@ -5,7 +5,7 @@ set -euo pipefail
 # Discord, its folders, and what the scan and the guard read). They have no
 # place in a running container: whatever the container was started with, they
 # end here, before anything reads them.
-unset BRIDGE_DISCORD_API BRIDGE_STATE_DIR BRIDGE_WORKDIR BRIDGE_TASKS_DIR MOUNTINFO SELF_MOUNTINFO CLAUDE_MD_DEST CLAUDE_MD_SHARE DOCKER_SOCK USERSCRIPTS_SCHEDULE
+unset BRIDGE_DISCORD_API BRIDGE_STATE_DIR BRIDGE_WORKDIR BRIDGE_TASKS_DIR MOUNTINFO SELF_MOUNTINFO CLAUDE_MD_DEST CLAUDE_MD_SHARE DOCKER_SOCK USERSCRIPTS_SCHEDULE HACTL_SUPERVISOR_URL HACTL_TOKEN_FILE HACTL_CONFIG_DIR
 
 # `host` starts its helper container from this container's own image. It is
 # looked up once here and handed on, so a host command does not have to ask

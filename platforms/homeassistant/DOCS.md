@@ -8,8 +8,15 @@
   needs attention.
 - **The Claude session:** the *Berthward* panel in the sidebar.
 
-It has **no access to Home Assistant itself yet**: no entities, no
-automations, no logs. That comes in later releases.
+It can **look at Home Assistant**: entities and their history, automations
+and their traces, apps, updates, backups, repairs and logs. It cannot change
+anything yet; that comes in later releases.
+
+Claude does the looking with a helper called `hactl`, which uses the
+Supervisor's and Home Assistant's own APIs. Everything it can do in this
+release only reads, so Claude does it without asking you. The Home Assistant
+configuration folder is mapped read-only, and files that hold credentials
+(`secrets.yaml`, the sign-in data, key files) are closed to Claude.
 
 ## Set up
 

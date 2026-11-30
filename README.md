@@ -453,6 +453,7 @@ Where things are in this repository:
 |---|---|
 | `rootfs/` | Files the image adds, laid out as they sit in the container: helpers in `usr/local/bin`; in `usr/local/share/berthward` the common settings and the shared `CLAUDE.md` rules, and under `platforms/<name>/` there what belongs to one platform: its part of the settings, its `CLAUDE.md` sections, its scan and its example tasks |
 | `bridge/` | The Discord bridge and the web terminal (Bun), with their tests |
+| `ha/` | `hactl`, the helper that looks at Home Assistant (Bun), with its tests and a stand-in Home Assistant |
 | `platforms/` | Packaging per platform; so far the Unraid template |
 | `tests/` | Tests for the scanner, the guard, the helpers and the settings merge |
 | `docs/` | The guides |

@@ -770,7 +770,8 @@ expect_contains "$HA_MD" "the bridge is on (a Discord bot token in the app's con
 expect_contains "$HA_MD" "## Monitoring tasks"
 expect_contains "$HA_MD" "## Detected Environment"
 expect_contains "$HA_MD" "## Custom"
-expect_not_contains "$HA_MD" "{{"
+# No section name is left unfilled. ("{{" itself is fine: a template example has it.)
+if grep -qE '[{][{][a-z][a-z0-9-]*[}][}]' "$HA_MD"; then fail "a section name was left in the Home Assistant instructions"; else pass "no section name is left unfilled"; fi
 expect_not_contains "$HA_MD" "Unraid"
 expect_not_contains "$HA_MD" "Docker socket grants"
 HA_SHIPPED="$TMP/ha-settings.json"
@@ -778,6 +779,37 @@ bash "$BIN/claude-settings-join" "$SHARE/settings.json" "$SHARE/platforms/homeas
 if jq -e '.permissions.deny | index("Read(//data/options.json)") != null' "$HA_SHIPPED" >/dev/null; then pass "reading the app's options file is refused"; else fail "no deny rule for /data/options.json"; fi
 if jq -e '.permissions.allow | (index("Edit(//config/**)") != null) and (map(select(test("docker|host "))) | length == 0)' "$HA_SHIPPED" >/dev/null; then pass "the workspace is free to edit, and nothing of Docker or the host is allowed"; else fail "Home Assistant allow list wrong"; fi
 if jq -e '.permissions.ask | index("Edit(//config/CLAUDE.md)") != null' "$HA_SHIPPED" >/dev/null; then pass "editing CLAUDE.md asks under its real path too"; else fail "no ask rule for /config/CLAUDE.md"; fi
+# hactl: the allow list names its read verbs, one by one, and nothing else of it.
+HACTL_TS="$ROOT/ha/hactl.ts"
+read_verbs=$(sed -n "s/^const READ_VERBS = \[\(.*\)\]$/\1/p" "$HACTL_TS" | tr -d "' " | tr ',' '\n' | grep -vx scan | sort)
+allowed_verbs=$(jq -r '.permissions.allow[] | select(startswith("Bash(hactl ")) | sub("^Bash\\(hactl "; "") | sub(" \\*\\)$"; "")' "$HA_SHIPPED" | sort)
+if [ -n "$read_verbs" ] && [ "$read_verbs" = "$allowed_verbs" ]; then pass "the allow list has hactl's read verbs and no others"; else fail "hactl verbs on the allow list differ from its read verbs: $(echo "$allowed_verbs" | tr '\n' ' ')"; fi
+write_verbs=$(sed -n "s/^const WRITE_VERBS = \[\(.*\)\]$/\1/p" "$HACTL_TS" | tr -d "' " | tr ',' '\n')
+clash=""
+for v in $write_verbs; do
+  if jq -e --arg v "$v" '[.permissions.allow[] | select(startswith("Bash(hactl " + $v))] | length > 0' "$HA_SHIPPED" >/dev/null; then clash="$clash $v"; fi
+done
+if [ -n "$write_verbs" ] && [ -z "$clash" ]; then pass "no verb that changes something is on the allow list"; else fail "write verbs on the allow list:$clash"; fi
+if jq -e '.permissions.allow | index("Bash(hactl *)") == null' "$HA_SHIPPED" >/dev/null; then pass "hactl as a whole is not allowed"; else fail "the allow list has hactl with any verb"; fi
+for f in 'secrets.yaml' '**/secrets.yaml' '.storage/auth' '.storage/auth_provider.*' '.cloud/**'; do
+  if jq -e --arg r "Read(//homeassistant/$f)" '.permissions.deny | index($r) != null' "$HA_SHIPPED" >/dev/null; then pass "reading $f of Home Assistant is refused"; else fail "no deny rule for /homeassistant/$f"; fi
+done
+if jq -e '.permissions.deny | index("Read(//run/berthward/supervisor-token)") != null' "$HA_SHIPPED" >/dev/null; then pass "reading the Supervisor's token is refused"; else fail "no deny rule for the token file"; fi
+if jq -e '.permissions.ask | index("Read(//homeassistant/.storage/core.config_entries)") != null' "$HA_SHIPPED" >/dev/null; then pass "reading the integrations' stored settings asks"; else fail "no ask rule for core.config_entries"; fi
+if jq -e '.permissions.allow | index("Read(//homeassistant/**)") != null' "$HA_SHIPPED" >/dev/null; then pass "the rest of the Home Assistant configuration is free to read"; else fail "no allow rule for /homeassistant"; fi
+HA_START="$SHARE/platforms/homeassistant/start.sh"
+if grep -q 'unset SUPERVISOR_TOKEN' "$HA_START" && grep -q 'umask 077' "$HA_START"; then pass "the start step moves the token into a private file and out of the environment"; else fail "the start step does not put the token away"; fi
+expect_contains "$HA_MD" 'hactl search'
+# shellcheck disable=SC2016  # the text is meant literally
+expect_contains "$HA_MD" 'use `hactl` for anything about Home Assistant, keep it'
+# Without Home Assistant the scan says so and the rest of the file is still written.
+expect_contains "$HA_MD" "The scan of Home Assistant failed"
+expect_ask 'cat /run/berthward/supervisor-token' "Supervisor's token"
+# shellcheck disable=SC2016  # the text is meant literally
+expect_ask 'curl -H "Authorization: Bearer $SUPERVISOR_TOKEN" http://supervisor/core/api/states' "Supervisor's token"
+expect_ask 'docker exec app env | grep SUPERVISOR_TOKEN' "Supervisor's token"
+expect_allowed 'hactl get info'
+expect_allowed 'hactl logs supervisor --grep token'
 if BERTHWARD_PLATFORM=homeassistant blocked_msg | grep -qF "run it themselves from the Home Assistant terminal."; then pass "block message says Home Assistant terminal"; else fail "block message for Home Assistant wrong"; fi
 # The options of the app and the variables its start step reads must match.
 HA_START="$SHARE/platforms/homeassistant/start.sh"
@@ -792,7 +824,7 @@ if grep -q "^ingress_port: $(sed -n 's/^export WEB_INGRESS_PORT=//p' "$HA_START"
 # ── Test switches ────────────────────────────────────────────────────────────
 echo "test switches"
 unset_line=$(grep '^unset BRIDGE_DISCORD_API' "$BIN/entrypoint.sh")
-for v in BRIDGE_DISCORD_API BRIDGE_STATE_DIR BRIDGE_WORKDIR BRIDGE_TASKS_DIR MOUNTINFO CLAUDE_MD_DEST CLAUDE_MD_SHARE DOCKER_SOCK USERSCRIPTS_SCHEDULE; do
+for v in BRIDGE_DISCORD_API BRIDGE_STATE_DIR BRIDGE_WORKDIR BRIDGE_TASKS_DIR MOUNTINFO CLAUDE_MD_DEST CLAUDE_MD_SHARE DOCKER_SOCK USERSCRIPTS_SCHEDULE HACTL_SUPERVISOR_URL HACTL_TOKEN_FILE HACTL_CONFIG_DIR; do
   case " $unset_line " in *" $v "*) pass "the start script drops $v" ;; *) fail "the start script does not drop $v" ;; esac
 done
 if grep -qE '^COPY bridge/ ' <(sed -n '/^FROM .* AS runtime/,/^FROM runtime AS test/p' "$ROOT/Dockerfile"); then fail "the runtime image copies the whole bridge folder, tests included"; else pass "the runtime image copies no bridge tests"; fi
