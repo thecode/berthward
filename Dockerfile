@@ -46,7 +46,7 @@ COPY --from=bun /bridge/node_modules /usr/local/lib/berthward/bridge/node_module
 COPY bridge/bridge.ts bridge/lib.ts bridge/tasks.ts bridge/web.ts bridge/web-only.ts bridge/permission-mcp.ts bridge/package.json bridge/bun.lock /usr/local/lib/berthward/bridge/
 
 # hactl, the helper that looks at Home Assistant. It needs nothing but Bun.
-COPY ha/hactl.ts ha/operate.ts ha/build.ts ha/lib.ts ha/api.ts /usr/local/lib/berthward/ha/
+COPY ha/hactl.ts ha/operate.ts ha/build.ts ha/files.ts ha/lib.ts ha/api.ts /usr/local/lib/berthward/ha/
 
 # Docker CLI only (Debian's docker.io would pull in dockerd, containerd, runc).
 COPY --from=dockercli /usr/local/bin/docker /usr/local/bin/docker

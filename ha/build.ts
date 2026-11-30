@@ -86,7 +86,7 @@ export function protectedIn(config: unknown): string[] {
   return [...hit].sort()
 }
 
-function refuseProtected(hit: string[], what: string): number {
+export function refuseProtected(hit: string[], what: string): number {
   console.error(
     `Refused: ${what} names ${hit.map(h => cell(h)).join(', ')}, which ${hit.length === 1 ? 'is' : 'are'} on the owner's list of protected entities.\n` +
       'Nothing was sent to Home Assistant. Only the owner can take an entity off that list.',
@@ -120,7 +120,7 @@ export async function refuseIfReachesProtected(api: Api, entityIds: string[]): P
 
 // ── Saved copies ─────────────────────────────────────────────────────────────
 
-interface Copy {
+export interface Copy {
   saved_at: string
   kind: string
   id: string
@@ -131,10 +131,10 @@ interface Copy {
 
 const savedRoot = (): string => join(workdir(), 'ha-saved')
 const safe = (id: string): string => id.replace(/[^A-Za-z0-9_.-]/g, '_')
-const copiesDir = (kind: string, id: string): string => join(savedRoot(), kind, safe(id))
+export const copiesDir = (kind: string, id: string): string => join(savedRoot(), kind, safe(id))
 
 /** Writes the configuration as it is now, before it changes. Returns the file. */
-function saveCopy(kind: string, id: string, config: unknown | null): string {
+export function saveCopy(kind: string, id: string, config: unknown | null): string {
   const dir = copiesDir(kind, id)
   mkdirSync(dir, { recursive: true })
   const stamp = localStamp()
@@ -147,7 +147,7 @@ function saveCopy(kind: string, id: string, config: unknown | null): string {
   return file
 }
 
-function copiesOf(kind: string, id: string): string[] {
+export function copiesOf(kind: string, id: string): string[] {
   const dir = copiesDir(kind, id)
   return existsSync(dir) ? readdirSync(dir).filter(n => n.endsWith('.json')).sort() : []
 }
@@ -161,17 +161,17 @@ export function listSaved(args: Args): void {
         for (const name of copiesOf(kind, id).reverse()) {
           let existed = '?'
           try {
-            existed = (JSON.parse(readFileSync(join(savedRoot(), kind, id, name), 'utf8')) as Copy).existed ? 'the configuration before a change' : 'nothing (it did not exist yet)'
+            existed = (JSON.parse(readFileSync(join(savedRoot(), kind, id, name), 'utf8')) as Copy).existed ? (kind === 'file' ? 'the file before a change' : 'the configuration before a change') : 'nothing (it did not exist yet)'
           } catch {
             // a file somebody else put there
           }
-          rows.push({ kind, id, copy: name.replace(/\.json$/, ''), holds: existed })
+          rows.push({ kind, id: kind === 'file' ? id.replace(/__/g, '/') : id, copy: name.replace(/\.json$/, ''), holds: existed })
         }
       }
     }
   }
   const [kind, id] = args.words.slice(1)
-  const shown = rows.filter(r => (!kind || r.kind === kind) && (!id || r.id === safe(id)))
+  const shown = rows.filter(r => (!kind || r.kind === kind) && (!id || r.id === (kind === 'file' ? id : safe(id))))
   printRows(shown, ['kind', 'id', 'copy', 'holds'], args, 'saved copies')
 }
 

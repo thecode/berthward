@@ -36,12 +36,13 @@ hassio_api: true
 hassio_role: manager
 
 # The app's config folder holds the workspace: CLAUDE.md, tasks and notes.
-# The Home Assistant configuration is there to read, for context.
+# The Home Assistant configuration is there to read, and for `hactl edit`,
+# which changes its YAML files after the owner's approval.
 map:
   - type: app_config
     read_only: false
   - type: homeassistant_config
-    read_only: true
+    read_only: false
 
 options:
   interactive_session: true

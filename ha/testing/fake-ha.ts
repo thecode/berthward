@@ -13,6 +13,8 @@ export interface FakeHa {
   requests: string[]
   /** Makes the configuration check answer "invalid". */
   invalidConfig: boolean
+  /** What the configuration check warns of while it still answers "valid", as Home Assistant does for an integration it does not know. */
+  configWarnings: (() => string | null) | null
   /** The garage door is moving: something a restart would interrupt. */
   garageMoving: boolean
   /** Entities that are unavailable once Core has been restarted. */
@@ -189,6 +191,7 @@ export function startFakeHa(): FakeHa {
     requests,
     posts,
     invalidConfig: false,
+    configWarnings: null,
     garageMoving: false,
     unavailableAfterRestart: [],
     stop: () => {},
@@ -200,6 +203,7 @@ export function startFakeHa(): FakeHa {
       wsWrites.length = 0
       restarted = false
       fake.invalidConfig = false
+      fake.configWarnings = null
       fake.garageMoving = false
       fake.unavailableAfterRestart = []
       posts.length = 0
@@ -337,7 +341,7 @@ export function startFakeHa(): FakeHa {
       if (wanted && req.method === 'GET' && CONFIGS[wanted[1]][decodeURIComponent(wanted[2])]) return Response.json(CONFIGS[wanted[1]][decodeURIComponent(wanted[2])])
       if (core.startsWith('/config/') && req.method === 'GET') return Response.json({ message: 'Resource not found' }, { status: 404 })
       if (core === '/config/core/check_config' && req.method === 'POST') {
-        return Response.json(fake.invalidConfig ? { result: 'invalid', errors: 'Integration error: bogus - Integration not found.', warnings: null } : { result: 'valid', errors: null, warnings: null })
+        return Response.json(fake.invalidConfig ? { result: 'invalid', errors: 'Integration error: bogus - Integration not found.', warnings: null } : { result: 'valid', errors: null, warnings: fake.configWarnings?.() ?? null })
       }
       if (core === '/template' && req.method === 'POST') {
         const body = (await req.json()) as { template: string }

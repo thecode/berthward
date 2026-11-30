@@ -7,5 +7,6 @@ in the sidebar.
 This is an early release. It chats on Discord, runs monitoring tasks and
 shows the Claude session. It can look at Home Assistant (entities,
 automations, apps, updates, backups, logs) and operate it (service calls,
-reloads, restarts, updates, backups, apps) and build automations, scripts,
-scenes and helpers, asking before every change.
+reloads, restarts, updates, backups, apps), build automations, scripts,
+scenes and helpers, and edit the YAML configuration files, asking before
+every change.

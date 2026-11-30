@@ -22,7 +22,7 @@ import { checkAfterRestart, checkRestart, listProtected, operate } from './opera
 export { clean } from './lib'
 
 const READ_VERBS = ['get', 'list', 'search', 'history', 'logs', 'trace', 'template', 'check', 'diff', 'scan']
-const WRITE_VERBS = ['call', 'reload', 'restart', 'update', 'backup', 'app', 'set', 'remove', 'restore']
+const WRITE_VERBS = ['call', 'reload', 'restart', 'update', 'backup', 'app', 'set', 'remove', 'restore', 'edit']
 
 const USAGE = `usage: hactl <verb> ...
 
@@ -65,6 +65,14 @@ These change something and ask the owner first:
                                        the configuration (JSON or YAML) on standard input
   hactl remove automation|script|scene <id>  |  hactl remove helper <domain> <id>
   hactl restore automation|script|scene <id> [--copy <name>]   the copy saved before the last change
+  hactl edit <file in /homeassistant>  a YAML file that has no API (configuration.yaml, packages/…);
+                                       the change on standard input, one or more blocks:
+                                         <<<<<<< OLD
+                                         the text as it is now, exactly
+                                         =======
+                                         the text it becomes
+                                         >>>>>>> NEW
+  hactl restore file <file> [--copy <name>]
 
 Options for lists: --limit N (default 50, 0 = all), --fields a,b,c, --json`
 
