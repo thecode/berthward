@@ -40,7 +40,7 @@ export interface Args {
   flags: Record<string, string>
 }
 
-export const VALUE_FLAGS = ['limit', 'fields', 'domain', 'area', 'state', 'hours', 'lines', 'grep', 'run', 'active', 'name']
+export const VALUE_FLAGS = ['limit', 'fields', 'domain', 'area', 'state', 'hours', 'lines', 'grep', 'run', 'active', 'name', 'copy']
 export const SWITCH_FLAGS = ['json', 'logbook', 'idle', 'no-backup']
 
 export function parseArgs(argv: string[]): Args {
@@ -165,4 +165,24 @@ export async function stateOf(api: Api, entityId: string): Promise<State> {
     }
     throw e
   }
+}
+
+/** The id an automation, script or scene is stored under, from its entity id or the id itself. */
+export async function storedId(api: Api, kind: string, name: string): Promise<string> {
+  if (!name.includes('.')) return name
+  if (domainOf(name) !== kind) throw new UsageError(`${name} is not a ${kind}`)
+  const state = await stateOf(api, name)
+  if (kind === 'script') return name.slice('script.'.length)
+  const id = state.attributes.id
+  if (!id) {
+    throw new HaError(`${name} has no id: it is written in YAML without one, so Home Assistant cannot hand out its configuration or keep traces. Read it in the files under /homeassistant.`)
+  }
+  return String(id)
+}
+
+/** Local time to the millisecond, for the names of records and saved copies: the owner reads them. */
+export function localStamp(): string {
+  const d = new Date()
+  const p = (n: number, width = 2) => String(n).padStart(width, '0')
+  return `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}-${p(d.getMilliseconds(), 3)}`
 }

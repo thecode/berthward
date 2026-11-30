@@ -13,13 +13,14 @@
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { Api, HaError } from './api'
-import { UsageError, cell, clean, domainOf, loadWorld, printRows, type Args, type State, type World } from './lib'
+import { build, refuseIfReachesProtected } from './build'
+import { UsageError, cell, clean, domainOf, loadWorld, localStamp, printRows, type Args, type State, type World } from './lib'
 
 export const OPERATE_VERBS = ['call', 'reload', 'restart', 'update', 'backup', 'app']
-/** Named already so that they are refused by name; they come with a later release. */
-export const NOT_YET_VERBS = ['set', 'remove', 'restore']
+/** In build.ts: writing, removing and restoring automations, scripts, scenes and helpers. */
+export const BUILD_VERBS = ['set', 'remove', 'restore']
 
-const workdir = (): string => process.env.HACTL_WORKDIR ?? '/workspace'
+export const workdir = (): string => process.env.HACTL_WORKDIR ?? '/workspace'
 /** Tests do not wait for a Home Assistant that is not there. */
 const pause = (ms: number): Promise<void> => (process.env.HACTL_NO_WAIT ? Promise.resolve() : Bun.sleep(ms))
 const LONG_MS = 9 * 60_000
@@ -32,7 +33,9 @@ const PROTECTED_HEADER = `# Entities Berthward must never act on, one per line.
 # "hactl call" refuses a service call that targets one of them, also after it
 # was approved on Discord, until the line is removed here.
 # A * stands for any characters: switch.panel_* covers every panel switch.
-# Note: a script or an automation that switches one of them is not caught.
+# A script, automation or scene that names one of them cannot be started or
+# written by Berthward either. One that builds the entity's name in a template
+# is not caught.
 `
 
 /** The owner's list: entity ids and patterns, without comments. */
@@ -45,7 +48,7 @@ export function protectedPatterns(): string[] {
     .filter(Boolean)
 }
 
-function matcher(patterns: string[]): (entityId: string) => boolean {
+export function matcher(patterns: string[]): (entityId: string) => boolean {
   const tests = patterns.map(p => new RegExp('^' + p.split('*').map(part => part.replace(/[.+?^${}()|[\]\\]/g, '\\$&')).join('.*') + '$'))
   return id => tests.some(t => t.test(id.toLowerCase()))
 }
@@ -161,6 +164,11 @@ async function call(api: Api, args: Args): Promise<number> {
   }
   const unknown = acted.filter(id => !world.states.some(s => s.entity_id === id))
   if (unknown.length) throw new HaError(`There is no entity ${unknown.map(u => cell(u)).join(', ')}. \`hactl search <text>\` finds entity ids.`)
+  // Starting a script, an automation or a scene acts on whatever is inside it.
+  const [serviceDomain, serviceName] = service.split('.')
+  const started = serviceDomain === 'script' && !['turn_on', 'turn_off', 'toggle', 'reload'].includes(serviceName) ? [...acted, service] : acted
+  const refused = await refuseIfReachesProtected(api, started)
+  if (refused) return refused
 
   const [domain, name] = service.split('.')
   const before = new Map(world.states.map(s => [s.entity_id, s.state]))
@@ -257,10 +265,7 @@ const restartsDir = (): string => join(workdir(), 'ha-restarts')
 
 /** A folder name no other restart has: time to the millisecond, and a counter if needed. */
 function newRecordDir(): string {
-  // Local time: the owner reads these names.
-  const d = new Date()
-  const p = (n: number, width = 2) => String(n).padStart(width, '0')
-  const stamp = `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}-${p(d.getMilliseconds(), 3)}`
+  const stamp = localStamp()
   let dir = join(restartsDir(), stamp)
   for (let n = 2; existsSync(dir); n++) dir = join(restartsDir(), `${stamp}-${n}`)
   mkdirSync(dir, { recursive: true })
@@ -420,10 +425,6 @@ async function app(api: Api, args: Args): Promise<number> {
 // ── Start ────────────────────────────────────────────────────────────────────
 
 export async function operate(api: () => Api, verb: string, args: Args): Promise<number> {
-  if (NOT_YET_VERBS.includes(verb)) {
-    console.error(`hactl ${verb}: editing automations, scripts, scenes and helpers is not in this release of the app.`)
-    return 64
-  }
   if (/^(1|true|yes)$/i.test(process.env.HACTL_READONLY ?? '')) {
     console.error(`hactl ${verb}: refused. This run is read-only (a scheduled task with nobody to ask), so it cannot change Home Assistant. Report what you found instead.`)
     return 1
@@ -442,5 +443,6 @@ export async function operate(api: () => Api, verb: string, args: Args): Promise
     case 'app':
       return app(api(), args)
   }
+  if (BUILD_VERBS.includes(verb)) return build(api(), verb, args)
   return 64
 }

@@ -14,7 +14,14 @@ and their traces, apps, updates, backups, repairs and logs.
 It can **operate Home Assistant**, and asks you before each change: call a
 service (switch a light, set a temperature, run a script), reload, restart
 Home Assistant, update Core, the Supervisor, the operating system or an app,
-make a backup, start and stop apps. It cannot edit automations yet.
+make a backup, start and stop apps.
+
+It can **build**: create, change and remove automations, scripts, scenes and
+helpers, the ones Home Assistant's own editors manage. The request you
+approve contains the whole new configuration. Before every change the old
+configuration is saved in `ha-saved` in the app's config folder, and
+"restore" brings it back. Automations written by hand in YAML files are read
+but not changed; Claude gives you the YAML to paste.
 
 Claude does both with a helper called `hactl`, which uses the Supervisor's
 and Home Assistant's own APIs. What only reads, Claude does without asking
@@ -33,9 +40,12 @@ stands for any characters (`lock.*`). A service call that targets one of
 them is refused, also after you allowed it on Discord, until you remove the
 line. Claude has to ask you before it can edit that file.
 
-This covers calls that name the entity, its area or its device. It does not
-see inside a script or an automation: one that switches a protected entity
-still runs when Claude starts it.
+This covers calls that name the entity, its area or its device, and it looks
+inside scripts, automations and scenes: Claude cannot start one that names a
+protected entity, and cannot write one either. With protected entities set,
+one that is written in YAML without an id cannot be started at all, because
+nobody can see what it switches. What is not caught: a template that puts
+the entity's name together from pieces.
 
 ## Restarts
 

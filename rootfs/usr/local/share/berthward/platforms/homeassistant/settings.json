@@ -10,7 +10,8 @@
       "Bash(hactl logs *)",
       "Bash(hactl trace *)",
       "Bash(hactl template *)",
-      "Bash(hactl check *)"
+      "Bash(hactl check *)",
+      "Bash(hactl diff *)"
     ],
     "deny": [
       "Read(//data/options.json)",

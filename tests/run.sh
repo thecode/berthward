@@ -802,6 +802,9 @@ if jq -e '.permissions.ask | (index("Edit(//config/ha-protected.txt)") != null) 
 expect_ask 'hactl restart --idle' "restarts Home Assistant"
 expect_ask 'hactl update core' "updates"
 expect_ask 'hactl app stop core_mosquitto' "stops or restarts an app"
+expect_ask 'hactl remove automation automation.morning_lights' "removes an automation"
+expect_allowed 'hactl diff automation automation.morning_lights'
+expect_allowed 'hactl list saved'
 expect_ask 'echo > /workspace/ha-protected.txt' "protected entities"
 expect_ask "sed -i '/panel/d' /config/ha-protected.txt" "protected entities"
 expect_ask 'HACTL_READONLY= hactl call light.turn_on light.kitchen' "read-only"

@@ -146,6 +146,7 @@ ask_rules=(
   "restarts Home Assistant Core (automations and device control stop until it is back)|${HACTL}restart${T}"
   "updates Home Assistant or an app (it restarts what it updates)|${HACTL}update${T}"
   "stops or restarts an app|${HACTL}app[[:space:]]+(stop|restart)${T}"
+  "removes an automation, script, scene or helper (a copy is saved first; hactl restore brings it back)|${HACTL}remove${T}"
   "names the Supervisor's token (it opens all of Home Assistant; hactl is the way to use it)|${HA_TOKEN}"
   "reads the environment of other processes (the container's own holds the bot token)|${PROC_ENV}"
   "downloads and runs code from the network|((curl|wget)[^|;&]*\|[[:space:]]*(sudo[[:space:]]+)?${SH}${T}|${SH}[[:space:]]+-c[[:space:]]+${Q}\\\$\((curl|wget)|<\((curl|wget))"
