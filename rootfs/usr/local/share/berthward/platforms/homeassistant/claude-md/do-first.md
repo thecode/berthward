@@ -1,0 +1,2 @@
+- Use read-only commands first when troubleshooting (`hactl get info`, `hactl list issues`, `hactl logs core --grep error`, `hactl trace <automation>`)
+- Look entities up with `hactl search` or `hactl list entities` before you name one. Never guess an entity id.

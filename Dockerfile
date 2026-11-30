@@ -45,6 +45,9 @@ COPY --from=bun /bridge/node_modules /usr/local/lib/berthward/bridge/node_module
 # Claude are added in the "test" stage below and are not in the published image.
 COPY bridge/bridge.ts bridge/lib.ts bridge/tasks.ts bridge/web.ts bridge/web-only.ts bridge/permission-mcp.ts bridge/package.json bridge/bun.lock /usr/local/lib/berthward/bridge/
 
+# hactl, the helper that looks at Home Assistant. It needs nothing but Bun.
+COPY ha/hactl.ts ha/api.ts /usr/local/lib/berthward/ha/
+
 # Docker CLI only (Debian's docker.io would pull in dockerd, containerd, runc).
 COPY --from=dockercli /usr/local/bin/docker /usr/local/bin/docker
 
@@ -70,7 +73,7 @@ RUN printf '\n' >> /etc/bash.bashrc && cat /usr/local/share/berthward/bashrc >> 
     && chmod +x /usr/local/bin/entrypoint.sh /usr/local/bin/generate-claude-md.sh \
              /usr/local/bin/host /usr/local/bin/boot-mode /usr/local/bin/logs /usr/local/bin/inspect /usr/local/bin/claude-guard \
              /usr/local/bin/claude-session /usr/local/bin/claude-settings-merge \
-             /usr/local/bin/claude-settings-join /usr/local/bin/berthward-platform \
+             /usr/local/bin/claude-settings-join /usr/local/bin/berthward-platform /usr/local/bin/hactl \
              /usr/local/bin/claude-bridge /usr/local/bin/claude-health /usr/local/bin/discord-send
 
 # IS_SANDBOX is deliberately not set: it only serves to allow
@@ -92,11 +95,12 @@ LABEL org.opencontainers.image.source="https://github.com/thecode/berthward" \
 ENTRYPOINT ["/usr/bin/tini", "--"]
 CMD ["/usr/local/bin/entrypoint.sh"]
 
-# ── test: the runtime image plus the bridge's tests ──────────────────────────
+# ── test: the runtime image plus the tests of the bridge and of hactl ────────
 # CI builds this stage (--target test) to run the tests with the image's own
 # Bun and dependencies. Nothing is published from it.
 FROM runtime AS test
 COPY bridge/ /usr/local/lib/berthward/bridge/
+COPY ha/ /usr/local/lib/berthward/ha/
 
 # ── the published image ──────────────────────────────────────────────────────
 # Last, so a plain `docker build` produces it.

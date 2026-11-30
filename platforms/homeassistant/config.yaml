@@ -29,10 +29,19 @@ panel_admin: true
 ports:
   7682/tcp: null
 
+# What `hactl` needs to look at Home Assistant: the Core API, and the
+# Supervisor API for apps, backups, updates, host and logs.
+homeassistant_api: true
+hassio_api: true
+hassio_role: manager
+
 # The app's config folder holds the workspace: CLAUDE.md, tasks and notes.
+# The Home Assistant configuration is there to read, for context.
 map:
   - type: app_config
     read_only: false
+  - type: homeassistant_config
+    read_only: true
 
 options:
   interactive_session: true

@@ -1,0 +1,10 @@
+#!/bin/bash
+# hactl — look at Home Assistant from inside the Berthward app.
+#
+#   hactl get info            hactl list entities --domain light
+#   hactl search kitchen      hactl logs core --grep error
+#
+# The verb comes first and says what kind of call it is; every verb of this
+# release only reads. `hactl --help` lists them. The program is in
+# /usr/local/lib/berthward/ha/hactl.ts.
+exec bun /usr/local/lib/berthward/ha/hactl.ts "$@"

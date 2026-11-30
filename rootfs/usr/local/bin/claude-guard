@@ -134,7 +134,11 @@ FLASH_TOUCH="(>>?[[:space:]]*${Q}${FLASH}|${B}${WRITE_VERBS}[[:space:]]+[^;&|]*$
 # environment and stay silent. `ps` prints environments only with the BSD
 # option "e" (no dash); `ps -e` lists all processes and stays silent.
 PROC_ENV="(/proc/([0-9]+|\*|[^[:space:]\"'/]*[\$\[?{][^[:space:]\"'/]*)(/task/[^[:space:]\"'/]+)?/environ|${B}ps[[:space:]]+[a-zA-Z]*e[a-zA-Z]*${T})"
+# The Supervisor's token opens Home Assistant's whole API. `hactl` reads it
+# from its file; nothing else has a reason to name the file or the variable.
+HA_TOKEN='(berthward/supervisor-token|SUPERVISOR_TOKEN)'
 ask_rules=(
+  "names the Supervisor's token (it opens all of Home Assistant; hactl is the way to use it)|${HA_TOKEN}"
   "reads the environment of other processes (the container's own holds the bot token)|${PROC_ENV}"
   "downloads and runs code from the network|((curl|wget)[^|;&]*\|[[:space:]]*(sudo[[:space:]]+)?${SH}${T}|${SH}[[:space:]]+-c[[:space:]]+${Q}\\\$\((curl|wget)|<\((curl|wget))"
   "decodes and runs hidden code|base64[[:space:]]+(-d|--decode)[^|;&]*\|[[:space:]]*(sudo[[:space:]]+)?${SH}${T}"

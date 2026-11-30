@@ -1,1 +1,1 @@
-it has no commands for Home Assistant yet
+use `hactl` for anything about Home Assistant

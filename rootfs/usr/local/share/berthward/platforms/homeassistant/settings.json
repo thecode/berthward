@@ -1,13 +1,35 @@
 {
   "permissions": {
     "allow": [
-      "Edit(//config/**)"
+      "Edit(//config/**)",
+      "Read(//homeassistant/**)",
+      "Bash(hactl get *)",
+      "Bash(hactl list *)",
+      "Bash(hactl search *)",
+      "Bash(hactl history *)",
+      "Bash(hactl logs *)",
+      "Bash(hactl trace *)",
+      "Bash(hactl template *)",
+      "Bash(hactl check *)"
     ],
     "deny": [
-      "Read(//data/options.json)"
+      "Read(//data/options.json)",
+      "Read(//run/berthward/supervisor-token)",
+      "Read(//homeassistant/secrets.yaml)",
+      "Read(//homeassistant/**/secrets.yaml)",
+      "Read(//homeassistant/.storage/auth)",
+      "Read(//homeassistant/.storage/auth_provider.*)",
+      "Read(//homeassistant/.storage/auth_module.*)",
+      "Read(//homeassistant/.cloud/**)",
+      "Read(//homeassistant/**/*.pem)",
+      "Read(//homeassistant/**/*.key)"
     ],
     "ask": [
-      "Edit(//config/CLAUDE.md)"
+      "Edit(//config/CLAUDE.md)",
+      "Read(//homeassistant/.storage/core.config_entries)",
+      "Read(//homeassistant/.storage/cloud)",
+      "Read(//homeassistant/.storage/http)",
+      "Read(//homeassistant/.storage/http.auth)"
     ]
   }
 }
