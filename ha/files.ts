@@ -162,7 +162,11 @@ export async function editFile(api: Api, args: Args): Promise<number> {
   if (result.result !== 'valid') console.log(`The configuration could not be checked (${clean(String(result.errors))}). Run \`hactl check\` before any reload or restart.`)
   else console.log(`The configuration check passes with the change in it.${result.warnings ? ' (It warns of something it already warned of before the change; `hactl check` shows it.)' : ''}`)
   console.log(readFileSync(abs, 'utf8') === after ? 'Read back: the file reads as intended.' : 'Read back: the file does NOT read as intended; something else wrote to it.')
-  console.log('Nothing is loaded yet. `hactl reload <domain>` applies it where a reload is enough; some settings need `hactl restart`.')
+  console.log(
+    'Nothing is loaded yet. `hactl reload <domain>` applies it where a reload is enough. A reload only reaches what is already loaded: ' +
+      'the first section of an integration (the first `template:`, `mqtt:` …) and settings such as `recorder` or `logger` need `hactl restart`. ' +
+      'Afterwards, check that the entity or the setting is really there.',
+  )
   return 0
 }
 

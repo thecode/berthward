@@ -108,7 +108,9 @@ export async function refuseIfReachesProtected(api: Api, entityIds: string[]): P
     let config: unknown
     try {
       config = await api.core(`/config/${kind}/config/${encodeURIComponent(await storedId(api, kind, entityId))}`)
-    } catch {
+    } catch (e) {
+      // One that does not exist is said to not exist, not to be hidden.
+      if (e instanceof HaError && e.message.startsWith('There is no entity')) throw e
       console.error(`Refused: ${cell(entityId)} cannot be inspected (it is written in YAML without an id), and protected entities are set, so hactl cannot tell whether it switches one of them. Nothing was sent.`)
       return 1
     }

@@ -120,6 +120,11 @@ describe('set', () => {
     expect((await hactl(['set', 'script', 'script.goodnight'], '{"alias": "Goodnight", "sequence": []}')).out).toContain('Updated script goodnight.')
     expect((await hactl(['set', 'scene', 'scene.movie'], '{"name": "Movie", "entities": {}}')).out).toContain('Updated scene 1700000000002.')
     expect((await hactl(['set', 'script', 'new'], 'alias: X\n')).code).toBe(64)
+    // What Home Assistant refuses is shown in its words, not as raw JSON.
+    const refused = await hactl(['set', 'script', 'no_alias'], 'name: wrong key\nsequence: []\n')
+    expect(refused.code).toBe(1)
+    expect(refused.err).toContain("Message malformed: required key not provided @ data['alias']")
+    expect(refused.err).not.toContain('{"message"')
   })
 
   test('helpers: a new one, and a change to an existing one', async () => {
@@ -180,6 +185,12 @@ describe('protected entities', () => {
     expect(blind.code).toBe(1)
     expect(blind.err).toContain('cannot be inspected')
     expect(ha.posts).toEqual([])
+    // One that does not exist is not there, which is a different answer from "cannot be inspected".
+    for (const args of [['call', 'script.turn_on', 'script.nope'], ['call', 'script.nope']]) {
+      const gone = await hactl(args)
+      expect(gone.err).toContain('There is no entity script.nope')
+      expect(gone.err).not.toContain('cannot be inspected')
+    }
     // Others still start.
     expect((await hactl(['call', 'script.turn_on', 'script.goodnight'])).code).toBe(0)
     expect((await hactl(['call', 'automation.trigger', 'automation.morning_lights'])).code).toBe(0)

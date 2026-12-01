@@ -165,6 +165,12 @@ approval, so keep each one to what changes plus the lines needed to find it.
 - **Nothing is loaded by the edit.** Then `hactl reload <domain>` where a
   reload is enough, or `hactl restart` (after `hactl check restart`) for
   settings such as `recorder`, `logger` or `http`. Say which one it needs.
+- **A reload only reaches what is already loaded.** The first section of an
+  integration in the configuration (the first `template:`, the first
+  `mqtt:`) is not picked up by `hactl reload <domain>`, which says the
+  domain cannot be reloaded, nor by `hactl reload all`, which succeeds and
+  loads nothing new. It needs a restart. So after any edit, look for the
+  entity or the setting (`hactl get state …`) before you say it is done.
 - **Keep the style of the file:** its indentation, its quoting, its old
   syntax (`service:`, `platform:`). Do not reformat what you were not asked
   to change.

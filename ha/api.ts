@@ -79,7 +79,16 @@ export class Api {
     const res = await this.request('/core/api' + path, body === undefined ? {} : { method: 'POST', body: JSON.stringify(body) })
     const text = await res.text()
     if (res.status === 404) throw new HaError(`Home Assistant has no such thing: ${path}`)
-    if (!res.ok) throw new HaError(`Home Assistant refused ${path}: ${text.slice(0, 300) || `HTTP ${res.status}`}`)
+    if (!res.ok) {
+      // Home Assistant words its refusal as {"message": "…"}.
+      let why = text
+      try {
+        why = String(JSON.parse(text).message ?? text)
+      } catch {
+        // not JSON: shown as it came
+      }
+      throw new HaError(`Home Assistant refused ${path}: ${why.slice(0, 300) || `HTTP ${res.status}`}`)
+    }
     try {
       return JSON.parse(text)
     } catch {
