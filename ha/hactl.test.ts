@@ -131,6 +131,10 @@ describe('looking at things', () => {
     expect(cut.out).toContain('… and 13 more entities')
     const json = JSON.parse((await hactl(['list', 'entities', '--domain', 'sun', '--json', '--fields', 'entity_id,state'])).out)
     expect(json).toEqual([{ entity_id: 'sun.sun', state: 'below_horizon' }])
+    // A cut list is still JSON a script can read: the note about the rest goes beside it.
+    const cutJson = await hactl(['list', 'entities', '--limit', '2', '--json'])
+    expect(JSON.parse(cutJson.out).length).toBe(2)
+    expect(cutJson.err).toContain('… and 13 more entities')
     expect((await hactl(['list', 'entities', '--limit', 'many'])).code).toBe(64)
     expect((await hactl(['list', 'entities', '--colour', 'red'])).code).toBe(64)
   })

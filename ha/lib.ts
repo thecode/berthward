@@ -89,7 +89,9 @@ export function printRows(rows: Row[], columns: string[], args: Args, what: stri
     for (const line of table) console.log(line.map((text, c) => text.padEnd(widths[c])).join('  ').trimEnd())
   }
   if (shown.length < rows.length) {
-    console.log(`… and ${rows.length - shown.length} more ${what} (--limit ${rows.length} shows all, or narrow the list down).`)
+    // With --json the note goes beside the list, not into it: what is printed stays JSON a script can read.
+    const say = args.flags.json ? console.error : console.log
+    say(`… and ${rows.length - shown.length} more ${what} (--limit ${rows.length} shows all, or narrow the list down).`)
   }
 }
 

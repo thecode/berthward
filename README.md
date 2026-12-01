@@ -13,8 +13,10 @@ as Allow / Deny buttons, so you can approve a fix from your phone.
 It also runs **monitoring tasks** you define, small scripts or questions on a
 schedule, and tells you on Discord when something needs attention.
 
-Berthward runs on Unraid today. A Home Assistant app is in the works, and
-releases for TrueNAS and plain Docker are planned.
+Berthward runs on **Unraid** and, as an early release, on **Home Assistant**
+(as an app, on Home Assistant OS and Supervised installs; see
+[Home Assistant](#home-assistant)). Releases for TrueNAS and plain Docker are
+planned. This page describes the Unraid release unless it says otherwise.
 
 > ⚠️ **For experienced server owners only. This app can do serious damage if
 > you don't know what you're doing.** It gives an AI model root-equivalent
@@ -41,6 +43,15 @@ mygrexit, which provides the container, the `host` helper, the server scan
 and the guard hook. Berthward adds the Discord bridge with approval buttons,
 monitoring tasks, the web terminal, login from Discord and the handling of
 credentials on the flash drive.
+
+The Home Assistant release owes several ideas to
+[ha-mcp](https://github.com/homeassistant-ai/ha-mcp), the Home Assistant MCP
+server: a helper whose verb decides whether a call reads or writes, working
+through Home Assistant's own APIs instead of its storage files, a saved copy
+before every change, a configuration check before a restart, and automation
+traces for debugging. No code is shared, and Berthward does not connect to
+it. If what you want is Home Assistant tools inside the AI assistant you
+already use, ha-mcp is the project to look at.
 
 ## What This Is For
 
@@ -116,6 +127,34 @@ The full walk, with every click:
 Discord is optional. Without it you log in from the container's Console and
 use the terminal, the web terminal (with a password) or the Claude app; there
 are no monitoring tasks then, because Discord is where they report.
+
+## Home Assistant
+
+The same image is a Home Assistant app. There, Claude looks after Home
+Assistant instead of a server's containers and disks: it reads entities,
+history, automations and their traces, logs, updates and backups without
+asking, and asks you on Discord before it calls a service, restarts, updates,
+or changes an automation, script, scene, helper or YAML file. A request to
+change an automation shows what changes as a diff. The Claude session is a
+panel in the sidebar.
+
+It needs Home Assistant OS or a Supervised install (apps are not available
+on Container or Core installs).
+
+1. Add the app repository to the app store: **Settings → Apps → App store →
+   ⋮ → Repositories**, and add
+   `https://github.com/thecode/home-assistant-apps`.
+2. Install **Berthward**, fill in the Discord values on its
+   **Configuration** tab ([docs/discord.md](docs/discord.md)) and start it.
+3. Send `/login` to your bot.
+
+The app's own documentation is
+[platforms/homeassistant/DOCS.md](platforms/homeassistant/DOCS.md); Home
+Assistant shows the same text on the app's **Documentation** tab. What Claude
+may do there is different from Unraid: there is no Docker socket and no host
+access, only the Home Assistant and Supervisor APIs and the configuration
+folder. It was developed and tried on one Home Assistant OS 18.4 instance in
+a virtual machine. The sections below describe the Unraid release.
 
 ## How It Works
 
@@ -454,7 +493,7 @@ Where things are in this repository:
 | `rootfs/` | Files the image adds, laid out as they sit in the container: helpers in `usr/local/bin`; in `usr/local/share/berthward` the common settings and the shared `CLAUDE.md` rules, and under `platforms/<name>/` there what belongs to one platform: its part of the settings, its `CLAUDE.md` sections, its scan and its example tasks |
 | `bridge/` | The Discord bridge and the web terminal (Bun), with their tests |
 | `ha/` | `hactl`, the helper that looks at Home Assistant (Bun), with its tests and a stand-in Home Assistant |
-| `platforms/` | Packaging per platform; so far the Unraid template |
+| `platforms/` | Packaging per platform: the Unraid template and the Home Assistant app |
 | `tests/` | Tests for the scanner, the guard, the helpers and the settings merge |
 | `docs/` | The guides |
 

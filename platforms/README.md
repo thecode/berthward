@@ -27,20 +27,35 @@ A profile may also have a `start.sh`, which the start script runs first: it
 turns the platform's own way of handing over settings and storage into the
 variables and paths used everywhere else.
 
-## Home Assistant: an early release
+## Home Assistant: how the app reaches a user
 
-The app folder is not offered to anyone yet: this repository has no
-`repository.yaml`, so it cannot be added to Home Assistant as an app
-repository. That file comes with the release that is ready for users.
+Home Assistant does not read this repository. A user adds the app repository
+`https://github.com/thecode/home-assistant-apps` to the app store, and the
+Supervisor finds the app there, in a folder `berthward` that is a copy of
+`platforms/homeassistant/`: `config.yaml`, `DOCS.md`, `README.md`, the icon
+and the translations. This folder is where they are edited.
 
-The Supervisor pulls `ghcr.io/thecode/berthward` with `version` from
-`config.yaml` as the tag. A release must set `version` to its own number,
-after the image is pushed.
+The app is not offered from this repository itself, for two reasons. An
+installed app is known by the address of the repository it came from, so the
+address has to stay the same for good, and one that can hold other apps is
+the better one to keep. And the Supervisor does not build the app: it pulls
+`ghcr.io/thecode/berthward` with `version` from `config.yaml` as the tag, so
+a version may only be offered once its image exists. That gives the rules for
+a release:
 
-To try the app on a test instance, copy the repository into the instance's
-local apps folder with `platforms/homeassistant/config.yaml` moved to its top
-and the `image` line removed; the Supervisor then builds the image from the
-`Dockerfile`.
+- **A release sets `version` to its own number**, in the commit that is
+  tagged. The publish workflow refuses a tag whose number is not the one in
+  `config.yaml`.
+- **The folder is copied to the app repository after the image is
+  published**, not before. Users are offered the update when `version`
+  changes there.
+- Do not add a `repository.yaml` here: the same app from two addresses is
+  two apps to Home Assistant.
+
+To try a build that is not released, copy the repository into a test
+instance's local apps folder with `platforms/homeassistant/config.yaml` moved
+to its top and the `image` line removed; the Supervisor then builds the image
+from the `Dockerfile`.
 
 ## Unraid: where Community Applications reads the template
 

@@ -74,9 +74,14 @@ Folder names use lowercase letters, digits, `-` and `_`.
 | `remind` | Optional, hours until a failure that has not changed is reported again. Default 24 |
 | `highlight` | Optional, script tasks only: `diff`, `ansi`, `json` or `yaml`. Colours the output on Discord, see below |
 
-A script runs inside the container as root, with `bash check.sh`. Use
-`host <command>` for host commands, keep it read-only, and make it print
-nothing when all is well.
+A script runs inside the container as root, with `bash check.sh`. On Unraid,
+use `host <command>` for host commands; on Home Assistant, use `hactl` (its
+lists take `--json`, and `hactl template` asks about many entities at once).
+Keep it read-only, and make it print nothing when all is well.
+
+An alert is repeated when its text changes, so keep numbers that move out of
+it: "below 20%" rather than "17%". The examples put such numbers in their
+`--report`.
 
 ### Colour
 
@@ -149,7 +154,10 @@ script, so it needs your approval again.
 
 ## The examples
 
-A new install starts with three tasks, waiting for your approval:
+A new install starts with three tasks, waiting for your approval. Which
+three depends on the platform.
+
+### On Unraid
 
 - **`pool-health`** (script, every 15 minutes): alerts when a ZFS pool is not
   healthy, or when an array disk is missing, disabled or has errors.
@@ -165,16 +173,39 @@ A new install starts with three tasks, waiting for your approval:
   task that takes an argument.
   An install from before 0.1.0-beta.8 does not get it by itself: ask Claude
   to copy it from `/usr/local/share/berthward/task-examples/disk-health`.
+- **`daily-digest`** (prompt, 08:00): a short morning status of storage,
+  containers, VMs and load.
 
-Both script examples colour their output (`"highlight": "diff"`): a line for
+### On Home Assistant
+
+- **`system-health`** (script, every 15 minutes): alerts when Home Assistant
+  is not running, not healthy or not supported, when the disk is more than
+  85% full, when the Supervisor reports an issue, when a repair is waiting
+  (ones you ignored are left out), or when the newest backup is older than
+  7 days. The limits are at the top of the script.
+  `/run system-health --report` shows everything it looked at, with the
+  numbers.
+- **`battery-levels`** (script, hourly): alerts when a battery sensor is
+  below 20%, as a fault below 10%. It looks at every sensor with the device
+  class "battery" that reports a percentage. A sensor without a reading is
+  only listed in the report, because a phone that left the house looks the
+  same as a flat battery; a switch at the top of the script turns that into
+  an alert. `/run battery-levels --report` lists every battery, lowest
+  first. The script is also an example of asking Home Assistant about many
+  entities with one template.
+- **`daily-digest`** (prompt, 08:00): a short morning status: the system,
+  issues and repairs, updates waiting, the last backup, entities without a
+  reading and automations that failed.
+
+### On both
+
+The script examples colour their output (`"highlight": "diff"`): a line for
 something that is fine starts with `+`, one that needs attention with `-`
 followed by 🔴 for a fault or 🟡 for a warning, faults first.
 
 An update never changes a task you already have. To get the newer version of
 an example, ask Claude to copy it from
 `/usr/local/share/berthward/task-examples/`, then approve it.
-- **`daily-digest`** (prompt, 08:00): a short morning status of storage,
-  containers, VMs and load.
 
 Approve the ones you want and reject or delete the others. They are also good
 starting points for your own.
