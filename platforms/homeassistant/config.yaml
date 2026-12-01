@@ -3,7 +3,7 @@
 # release's number here. A release copies this folder to the app repository
 # (see store-copy.sh); this file is edited here, not there.
 name: Berthward
-version: "0.1.0-beta.10"
+version: "0.2.0-beta.1"
 slug: berthward
 description: Chat with Claude on Discord and let it keep watch. It asks before every change and alerts you when something is wrong.
 url: https://github.com/thecode/berthward
