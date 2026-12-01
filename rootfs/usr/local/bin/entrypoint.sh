@@ -28,9 +28,14 @@ if [ ! -f "$PROFILE/profile.env" ]; then
   echo "Unknown platform '$BERTHWARD_PLATFORM' (BERTHWARD_PLATFORM). Remove the variable, or set it to one of: $(cd "$SHARE/platforms" && echo *)"
   exit 64
 fi
+PLATFORM_REQUEST_PREVIEW=
 # shellcheck source=/dev/null
 . "$PROFILE/profile.env"
 export BERTHWARD_PLATFORM BERTHWARD_PLATFORM_SERVER="$PLATFORM_SERVER"
+# A platform can name a program that tells the bridge what a command would
+# change, to show above the request for it.
+unset BERTHWARD_REQUEST_PREVIEW
+if [ -n "${PLATFORM_REQUEST_PREVIEW:-}" ]; then export BERTHWARD_REQUEST_PREVIEW="$PLATFORM_REQUEST_PREVIEW"; fi
 # A platform that hands over its settings or its storage in its own way turns
 # them into the variables and paths the rest of this script expects.
 if [ -f "$PROFILE/start.sh" ]; then

@@ -4,7 +4,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:tes
 import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { canonical, lineDiff, parseConfig } from './build'
+import { canonical, lineDiff, parseConfig, parseSetRequest } from './build'
 import { TOKEN, startFakeHa, type FakeHa } from './testing/fake-ha'
 
 let ha: FakeHa
@@ -292,5 +292,70 @@ describe('diff', () => {
 
   test('it works with the read-only switch on, because it only reads', async () => {
     expect((await hactl(['diff', 'automation', '1700000000001'], EVENING, { HACTL_READONLY: '1' })).code).toBe(0)
+  })
+})
+
+describe('preview: what a request for hactl set would change, for the bridge', () => {
+  const request = (words: string, body: string, open = "<<'EOF'") => `hactl set ${words} ${open}\n${body.replace(/\n$/, '')}\nEOF`
+
+  test('only one plain hactl set with one here-document is read', () => {
+    expect(parseSetRequest(request('automation automation.morning_lights', EVENING))).toEqual({ words: ['automation', 'automation.morning_lights'], body: EVENING.trimEnd() })
+    expect(parseSetRequest(request('helper input_boolean new', 'name: A', '<<"EOF"'))?.words).toEqual(['helper', 'input_boolean', 'new'])
+    expect(parseSetRequest(request('scene new', 'name: A', '<<EOF'))?.body).toBe('name: A')
+    for (const other of [
+      'hactl set automation new',
+      'hactl set automation new < /tmp/a.yaml',
+      'cat a.yaml | hactl set automation new',
+      request('automation new', 'a: 1') + ' && rm -rf /tmp/x',
+      request('automation new', 'a: 1') + '\nhactl restart --idle',
+      'true; ' + request('automation new', 'a: 1'),
+      request('automation $(id)', 'a: 1'),
+      request('automation new --flag', 'a: 1'),
+      request('automation new', 'a: 1\nEOF\nrm -rf /tmp/x'),
+      // Without quotes the shell would fill this in before hactl sees it.
+      request('automation new', 'alias: $HOME', '<<EOF'),
+      "hactl diff automation new <<'EOF'\na: 1\nEOF",
+      '',
+    ]) {
+      expect(parseSetRequest(other)).toBeNull()
+    }
+  })
+
+  test('a change to something that exists: the changed lines as YAML, with a little around them', async () => {
+    const r = await hactl(['preview'], request('automation automation.morning_lights', 'alias: Morning lights\ntriggers:\n  - trigger: time\n    at: "08:30:00"\nactions:\n  - action: light.turn_on\n    target:\n      entity_id: light.kitchen\n'))
+    expect(r.code).toBe(0)
+    expect(r.out).toContain('-   - at: 07:00:00')
+    expect(r.out).toContain('+   - at: 08:30:00')
+    expect(r.out).toContain('…')
+    expect(r.out).not.toContain('light.kitchen') // unchanged and far from the change
+    expect(ha.posts).toEqual([])
+    expect(readdirSync(work)).toEqual([]) // no saved copy: nothing was set
+  })
+
+  test('nothing to change, something new, and a helper', async () => {
+    const same = JSON.stringify(ha.stored('automation', '1700000000001'))
+    expect((await hactl(['preview'], request('automation 1700000000001', same))).out).toContain('No difference')
+    expect((await hactl(['preview'], request('automation new', EVENING))).out).toBe('New: this creates a new automation.\n')
+    expect((await hactl(['preview'], request('script bedtime', 'alias: Bedtime\nsequence: []'))).out).toContain('there is no script bedtime yet')
+    const helper = await hactl(['preview'], request('helper input_boolean guest_mode', 'name: Guests'))
+    expect(helper.out).toBe('- name: Guest mode\n+ name: Guests\n')
+    expect(ha.posts).toEqual([])
+  })
+
+  test('any other command gets no answer, and is not run', async () => {
+    for (const other of ['docker restart plex', 'hactl restart --idle', 'hactl call light.turn_off light.kitchen', request('automation new', 'a: 1') + ' ; hactl restart --idle']) {
+      const r = await hactl(['preview'], other)
+      expect(r.out).toBe('')
+      expect(r.code).toBe(0)
+    }
+    expect(ha.posts).toEqual([])
+  })
+
+  test('a request that cannot be read gives an error and no text to show; the read-only switch does not stop it', async () => {
+    const bad = await hactl(['preview'], request('automation automation.nothing_like_this', EVENING))
+    expect(bad.out).toBe('')
+    expect(bad.code).not.toBe(0)
+    expect((await hactl(['preview'], request('automation new', '- a list'))).out).toBe('')
+    expect((await hactl(['preview'], request('automation new', EVENING), { HACTL_READONLY: '1' })).out).toContain('New:')
   })
 })

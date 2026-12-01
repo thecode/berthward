@@ -433,6 +433,36 @@ describe('how a permission request is shown', () => {
     expect(describeRequest('WebFetch', { url: 'https://example.com', prompt: 'p' })).toContain('"url": "https://example.com"')
   })
 
+  test('what a request would change goes above it; the request stays complete below', () => {
+    const command = "hactl set automation automation.lamp <<'EOF'\nalias: Lamp at 08:30\nEOF"
+    const shown = showRequest('Bash', { command }, 1500, '- alias: Lamp at 07:00\n+ alias: Lamp at 08:30\n')
+    expect(shown.cut).toBe(false)
+    expect(shown.text).toBe(
+      '🔐 **Permission needed: Bash**\n**What changes** (`-` as it is now, `+` as it would become)\n```diff\n- alias: Lamp at 07:00\n+ alias: Lamp at 08:30\n```\n' +
+        "**The request**\n```\nhactl set automation automation.lamp <<'EOF'\n```\n```yaml\nalias: Lamp at 08:30\n```",
+    )
+    // No preview, or an empty one: exactly as without.
+    expect(showRequest('Bash', { command }, 1500, ' \n').text).toBe(showRequest('Bash', { command }).text)
+  })
+
+  test('a preview that is a sentence is not coloured as a diff, and cannot end its block', () => {
+    const text = describeRequest('Bash', { command: 'x' }, 1500, 'New: this creates a new automation. ```@everyone')
+    expect(text).toContain('**What changes**\n```\nNew: this creates a new automation. `')
+    expect(text).not.toContain('```@everyone')
+  })
+
+  test('a long preview is cut and says where the rest is; the request keeps its room and its own cut', () => {
+    const big = Array.from({ length: 200 }, (_, n) => `- old ${n}\n+ new ${n}`).join('\n')
+    const short = showRequest('Bash', { command: 'hactl call light.turn_on' }, 1500, big)
+    expect(short.cut).toBe(false) // the request itself is complete
+    expect(short.text).toContain('(more changes: the request below is complete)')
+    expect(short.text).toContain('hactl call light.turn_on')
+    expect(short.text.length).toBeLessThan(1000)
+    const long = showRequest('Bash', { command: "hactl set automation new <<'EOF'\n" + 'a: 1\n'.repeat(600) + 'EOF' }, 1500, big)
+    expect(long.cut).toBe(true)
+    expect(long.text.length).toBeLessThan(1900)
+  })
+
   test('a long request is cut inside its block, and says so once', () => {
     const shown = showRequest('Bash', { command: "hactl set automation new <<'EOF'\n" + 'a: 1\n'.repeat(600) + 'EOF' })
     expect(shown.cut).toBe(true)

@@ -360,9 +360,34 @@ function settle(id: string, decision: Decision, note: string): void {
   setTimeout(() => pending.delete(id), 60_000).unref()
 }
 
+/**
+ * What the platform says a command would change, to show above the request.
+ * The platform names a program for this (BERTHWARD_REQUEST_PREVIEW); it gets
+ * the command's text on standard input, only reads, and prints nothing for a
+ * command it has nothing to say about. No answer is no preview: the request
+ * is shown either way.
+ */
+async function previewOf(toolName: string, input: unknown): Promise<string> {
+  const program = (process.env.BERTHWARD_REQUEST_PREVIEW ?? '').split(/\s+/).filter(Boolean)
+  const command = (input as { command?: unknown } | null)?.command
+  if (program.length === 0 || toolName !== 'Bash' || typeof command !== 'string') return ''
+  try {
+    const proc = Bun.spawn(program, { cwd: WORKDIR, env: { ...process.env, HACTL_READONLY: '1' }, stdin: 'pipe', stdout: 'pipe', stderr: 'ignore' })
+    const timer = setTimeout(() => proc.kill('SIGKILL'), 8_000)
+    proc.stdin.write(command)
+    proc.stdin.end()
+    const [out, code] = await Promise.all([new Response(proc.stdout).text(), proc.exited])
+    clearTimeout(timer)
+    return code === 0 ? out.slice(0, 20_000) : ''
+  } catch (e) {
+    log(`request preview failed: ${e instanceof Error ? e.message : e}`)
+    return ''
+  }
+}
+
 async function requestApproval(chat: string, toolName: string, input: unknown): Promise<string> {
   const id = randomUUID()
-  const shown = showRequest(toolName, input)
+  const shown = showRequest(toolName, input, REQUEST_SHOWN, await previewOf(toolName, input))
   const summary = shown.text
   const row = new ActionRowBuilder<ButtonBuilder>().addComponents(
     new ButtonBuilder().setCustomId(`perm:allow:${id}`).setLabel('Allow').setStyle(ButtonStyle.Success),
