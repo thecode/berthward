@@ -1125,7 +1125,7 @@ case "$1 $2" in
   "get info") [ -f "$FAKE_DIR/info" ] || { echo "no answer from the Supervisor" >&2; exit 1; }; cat "$FAKE_DIR/info" ;;
   "list issues") cat "$FAKE_DIR/issues" ;;
   "list repairs") [ -f "$FAKE_DIR/repairs" ] || { echo "Home Assistant Core did not answer" >&2; exit 1; }; cat "$FAKE_DIR/repairs" ;;
-  "list backups") cat "$FAKE_DIR/backups" ;;
+  "list backups") cat "$FAKE_DIR/backups"; echo "… and 4 more backups (--limit 5 shows all, or narrow the list down)." >&2 ;;
   template\ *) [ -f "$FAKE_DIR/batteries" ] || { echo "Home Assistant Core did not answer" >&2; exit 1; }; cat "$FAKE_DIR/batteries" ;;
   *) exit 64 ;;
 esac

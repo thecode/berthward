@@ -47,9 +47,11 @@ note() {
 # a tab, the shell keeps an empty field between two of them.
 
 # ── The system ───────────────────────────────────────────────────────────────
-if ! info=$(hactl get info --json 2>&1) || ! jq -e '.info' >/dev/null 2>&1 <<<"$info"; then
+# Only the answer itself is read (2>/dev/null): a note such as "… and 3 more"
+# comes on the other stream, and would not be JSON.
+if ! info=$(hactl get info --json 2>/dev/null) || ! jq -e '.info' >/dev/null 2>&1 <<<"$info"; then
   echo "- 🔴 The Supervisor did not answer, so nothing could be checked:"
-  head -n 5 <<<"$info"
+  hactl get info 2>&1 | head -n 5
   exit 1
 fi
 IFS=$'\x1f' read -r state supported healthy core used total < <(
@@ -74,7 +76,7 @@ fi
 # ── What the Supervisor reports ──────────────────────────────────────────────
 # A suggestion is the Supervisor's proposal for one of its issues, not a
 # problem of its own.
-if issues=$(hactl list issues --json --limit 0 2>&1) && jq -e 'type == "array"' >/dev/null 2>&1 <<<"$issues"; then
+if issues=$(hactl list issues --json --limit 0 2>/dev/null) && jq -e 'type == "array"' >/dev/null 2>&1 <<<"$issues"; then
   count=0
   while IFS=$'\x1f' read -r kind type context reference; do
     [ -n "$kind" ] || continue
@@ -89,7 +91,7 @@ fi
 
 # ── Repairs (Settings → System → Repairs) ────────────────────────────────────
 # Ones you chose to ignore there are left out.
-if repairs=$(hactl list repairs --json --limit 0 2>&1) && jq -e 'type == "array"' >/dev/null 2>&1 <<<"$repairs"; then
+if repairs=$(hactl list repairs --json --limit 0 2>/dev/null) && jq -e 'type == "array"' >/dev/null 2>&1 <<<"$repairs"; then
   count=0
   while IFS=$'\x1f' read -r severity domain issue; do
     [ -n "$domain" ] || continue
@@ -106,7 +108,7 @@ fi
 
 # ── The last backup ──────────────────────────────────────────────────────────
 if [ "$BACKUP_MAX_DAYS" -gt 0 ]; then
-  if backups=$(hactl list backups --json --limit 1 2>&1) && jq -e 'type == "array"' >/dev/null 2>&1 <<<"$backups"; then
+  if backups=$(hactl list backups --json --limit 1 2>/dev/null) && jq -e 'type == "array"' >/dev/null 2>&1 <<<"$backups"; then
     IFS=$'\x1f' read -r when name < <(jq -r '.[0] // {} | [.date // "", .name // ""] | map(tostring) | join([31] | implode)' <<<"$backups")
     if [ -z "$when" ]; then
       note warn "Backup: there is none"
