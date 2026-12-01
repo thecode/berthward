@@ -1110,6 +1110,31 @@ for f in DOCS.md README.md icon.png translations/en.yaml; do
   if [ -s "$ROOT/platforms/homeassistant/$f" ]; then pass "the app folder has $f"; else fail "the app folder lacks $f"; fi
 done
 
+echo "Home Assistant: the copy to the app repository"
+STORE_COPY="$ROOT/platforms/homeassistant/store-copy.sh"
+STORE="$TMP/store"
+mkdir -p "$STORE/berthward/translations" "$STORE/other"
+echo "name: test" > "$STORE/repository.yaml"
+echo "gone here" > "$STORE/berthward/old-file.md"
+echo "old" > "$STORE/berthward/translations/xx.yaml"
+echo "another app" > "$STORE/other/config.yaml"
+STORE_OUT=$(bash "$STORE_COPY" "$STORE/berthward" 2>&1); STORE_RC=$?
+if [ "$STORE_RC" = 0 ] && [ "$STORE_OUT" = "$(sed -n 's/^version: *"\(.*\)"$/\1/p' "$APP_CONFIG")" ]; then pass "the copy prints the version it offers"; else fail "the copy failed or printed something else: $STORE_OUT"; fi
+for f in config.yaml DOCS.md README.md icon.png translations/en.yaml; do
+  if cmp -s "$ROOT/platforms/homeassistant/$f" "$STORE/berthward/$f"; then pass "the copy has $f, unchanged"; else fail "the copy lacks $f or changed it"; fi
+done
+if [ ! -e "$STORE/berthward/old-file.md" ] && [ ! -e "$STORE/berthward/translations/xx.yaml" ]; then pass "a file that is gone here is gone in the copy"; else fail "the copy kept a file that is not here any more"; fi
+if [ ! -e "$STORE/berthward/store-copy.sh" ]; then pass "the copy script itself stays behind"; else fail "store-copy.sh was copied to the app repository"; fi
+if [ "$(cat "$STORE/other/config.yaml")" = "another app" ] && [ -f "$STORE/repository.yaml" ]; then pass "the copy leaves the rest of the app repository alone"; else fail "the copy touched another app's folder"; fi
+mkdir -p "$TMP/not-a-store/berthward"; echo "keep" > "$TMP/not-a-store/berthward/file"
+if ! bash "$STORE_COPY" "$TMP/not-a-store/berthward" >/dev/null 2>&1 && [ -f "$TMP/not-a-store/berthward/file" ]; then pass "the copy refuses a folder that is not in an app repository, and empties nothing"; else fail "the copy emptied a folder outside an app repository"; fi
+if ! bash "$STORE_COPY" >/dev/null 2>&1; then pass "the copy needs a folder to copy to"; else fail "the copy ran without a folder"; fi
+# The job that pushes the copy runs on a release only, and after the image.
+WORKFLOW="$ROOT/.github/workflows/docker-publish.yml"
+if [ -f "$WORKFLOW" ]; then
+  if sed -n '/^  store:$/,$p' "$WORKFLOW" | sed -n '2,3p' | tr -d '\n' | grep -q "needs: build.*if: startsWith(github.ref, 'refs/tags/v')$"; then pass "the store job runs after the image is built, on a release tag only"; else fail "the store job may run before the image is pushed or without a release"; fi
+fi
+
 echo "example tasks: Home Assistant"
 HA_EXAMPLES="$SHARE/platforms/homeassistant/task-examples"
 for t in system-health battery-levels daily-digest; do

@@ -25,7 +25,7 @@ jobs:
       - name: shellcheck
         run: |
           cd rootfs/usr/local
-          shellcheck -s bash bin/* share/berthward/bashrc share/berthward/platforms/unraid/scan.sh share/berthward/platforms/homeassistant/scan.sh share/berthward/platforms/homeassistant/start.sh share/berthward/platforms/unraid/task-examples/pool-health/check.sh share/berthward/platforms/unraid/task-examples/disk-health/check.sh share/berthward/platforms/homeassistant/task-examples/system-health/check.sh share/berthward/platforms/homeassistant/task-examples/battery-levels/check.sh ../../../tests/run.sh ../../../platforms/unraid/template-changes.sh
+          shellcheck -s bash bin/* share/berthward/bashrc share/berthward/platforms/unraid/scan.sh share/berthward/platforms/homeassistant/scan.sh share/berthward/platforms/homeassistant/start.sh share/berthward/platforms/unraid/task-examples/pool-health/check.sh share/berthward/platforms/unraid/task-examples/disk-health/check.sh share/berthward/platforms/homeassistant/task-examples/system-health/check.sh share/berthward/platforms/homeassistant/task-examples/battery-levels/check.sh ../../../tests/run.sh ../../../platforms/unraid/template-changes.sh ../../../platforms/homeassistant/store-copy.sh
 
       - name: Scanner and guard tests
         run: bash tests/run.sh
@@ -208,5 +208,49 @@ jobs:
           git config user.name thecode
           git config user.email 1858925+thecode@users.noreply.github.com
           git commit -q -am "berthward: sync template from $SOURCE"
+          git push
+          git log -1 --format='pushed %h %s'
+
+  # Home Assistant reads the app from the app repository, not from here. A
+  # release copies the app's folder there once its image is pushed, never
+  # before: Home Assistant offers the version as soon as it is there, and
+  # pulls the image with that tag. See platforms/homeassistant/store-copy.sh.
+  store:
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    concurrency: sync-store
+    env:
+      STORE_REPO: thecode/home-assistant-apps
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # A deploy key of the app repository: it can write there and nowhere
+      # else.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ env.STORE_REPO }}
+          ssh-key: ${{ secrets.APPS_DEPLOY_KEY }}
+          path: store-repo
+
+      - name: Copy the app folder and push it if it changed
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          version=$(bash platforms/homeassistant/store-copy.sh store-repo/berthward)
+          # The test job has checked this already; never offer another number.
+          [ "v$version" = "$TAG" ] || { echo "::error::config.yaml says $version, but this is $TAG"; exit 1; }
+          cd store-repo
+          git add -A berthward
+          if git diff --cached --quiet; then
+            echo "The app folder is unchanged; nothing to push."
+            exit 0
+          fi
+          git config user.name thecode
+          git config user.email 1858925+thecode@users.noreply.github.com
+          git commit -q -m "berthward: $version"
           git push
           git log -1 --format='pushed %h %s'

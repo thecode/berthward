@@ -1,6 +1,7 @@
 # The Home Assistant app. The Supervisor pulls the image named here, with
-# `version` as its tag, so a release sets `version` to its own number after
-# the image is pushed.
+# `version` as its tag, so the commit that is tagged for a release carries the
+# release's number here. A release copies this folder to the app repository
+# (see store-copy.sh); this file is edited here, not there.
 name: Berthward
 version: "0.1.0-beta.10"
 slug: berthward
