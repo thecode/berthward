@@ -170,6 +170,7 @@ describe('restart', () => {
     expect(r.code).toBe(0)
     expect(r.out).toContain('Nothing is active that a restart would interrupt')
     expect(r.out).toContain('  hactl restart --idle')
+    expect(r.out).not.toContain('send the owner a message')
     expect(ha.posts).toEqual([])
   })
 
@@ -178,6 +179,9 @@ describe('restart', () => {
     const r = await hactl(['check', 'restart'])
     expect(r.out).toContain('  cover.garage=opening')
     expect(r.out).toContain('  hactl restart --active "cover.garage=opening"')
+    // Claude is told to say it in words first; the command alone is not the telling.
+    expect(r.out).toContain('First, before any restart command: send the owner a message of its own')
+    expect(r.out.indexOf('send the owner a message')).toBeLessThan(r.out.indexOf('hactl restart --active'))
   })
 
   test('a restart that does not say what it interrupts is not started', async () => {
