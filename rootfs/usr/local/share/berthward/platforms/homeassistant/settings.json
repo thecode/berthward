@@ -23,7 +23,8 @@
       "Read(//homeassistant/.storage/auth_module.*)",
       "Read(//homeassistant/.cloud/**)",
       "Read(//homeassistant/**/*.pem)",
-      "Read(//homeassistant/**/*.key)"
+      "Read(//homeassistant/**/*.key)",
+      "Edit(//homeassistant/**)"
     ],
     "ask": [
       "Edit(//config/CLAUDE.md)",
@@ -40,6 +41,7 @@
       "Bash(hactl set *)",
       "Bash(hactl remove *)",
       "Bash(hactl restore *)",
+      "Bash(hactl edit *)",
       "Edit(//config/ha-protected.txt)",
       "Edit(//workspace/ha-protected.txt)"
     ]

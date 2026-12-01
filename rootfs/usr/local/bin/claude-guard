@@ -140,7 +140,12 @@ HA_TOKEN='(berthward/supervisor-token|SUPERVISOR_TOKEN)'
 # hactl's verbs that change Home Assistant ask through the permission rules.
 # These add the reason, and keep the question in place in auto mode.
 HACTL="${B}hactl[[:space:]]+"
+# A shell command that writes into the Home Assistant configuration. Reading
+# it (cat, grep, ls, find) stays silent; copying a file out asks once.
+HA_CONFIG="${Q}/homeassistant(/|${T})"
+HA_WRITE="(>>?[[:space:]]*${HA_CONFIG}|${B}(cp|mv|rsync|install|ln|tee|rm|rmdir|mkdir|touch|truncate|chmod|chown|dd|unzip|tar)[[:space:]]+[^;&|]*${HA_CONFIG}|${B}sed[[:space:]]+[^;&|]*-[a-zA-Z]*i[^;&|]*${HA_CONFIG})"
 ask_rules=(
+  "writes into the Home Assistant configuration outside hactl (hactl edit saves a copy first and checks the configuration)|${HA_WRITE}"
   "changes the owner's list of protected entities (only the owner decides what is off limits)|ha-protected\.txt"
   "touches hactl's read-only switch (a scheduled task must not change Home Assistant)|HACTL_READONLY"
   "restarts Home Assistant Core (automations and device control stop until it is back)|${HACTL}restart${T}"

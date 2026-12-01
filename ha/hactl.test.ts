@@ -46,7 +46,7 @@ describe('the verb decides', () => {
 
   test('a verb that changes something, used without saying what, changes nothing', async () => {
     const before = ha.requests.length
-    for (const verb of ['call', 'reload', 'restart', 'update', 'backup', 'app', 'set', 'remove', 'restore']) {
+    for (const verb of ['call', 'reload', 'restart', 'update', 'backup', 'app', 'set', 'remove', 'restore', 'edit']) {
       expect((await hactl([verb])).code).toBe(64)
     }
     expect(ha.requests.length).toBe(before)

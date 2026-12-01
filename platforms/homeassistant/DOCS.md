@@ -20,16 +20,21 @@ It can **build**: create, change and remove automations, scripts, scenes and
 helpers, the ones Home Assistant's own editors manage. The request you
 approve contains the whole new configuration. Before every change the old
 configuration is saved in `ha-saved` in the app's config folder, and
-"restore" brings it back. Automations written by hand in YAML files are read
-but not changed; Claude gives you the YAML to paste.
+"restore" brings it back.
+
+It can **edit the YAML files** that have no editor in Home Assistant, such as
+`configuration.yaml` and packages. The request you approve shows the text as
+it is and the text it becomes. The file is saved first, and Home Assistant's
+configuration check runs right after the change: if it fails, or warns of
+something new, the file is put back. `secrets.yaml`, `.storage` and the folders Home Assistant or HACS
+manage are never edited.
 
 Claude does both with a helper called `hactl`, which uses the Supervisor's
 and Home Assistant's own APIs. What only reads, Claude does without asking
 you. Everything that changes something is asked on Discord (or in the panel)
-with the full command, and nothing happens until you allow it. The Home
-Assistant configuration folder is mapped read-only, and files that hold
-credentials (`secrets.yaml`, the sign-in data, key files) are closed to
-Claude.
+with the full command, and nothing happens until you allow it. Files that
+hold credentials (`secrets.yaml`, the sign-in data, key files) are closed to
+Claude, for reading and for writing.
 
 ## Protected entities
 

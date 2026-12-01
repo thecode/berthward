@@ -803,6 +803,18 @@ expect_ask 'hactl restart --idle' "restarts Home Assistant"
 expect_ask 'hactl update core' "updates"
 expect_ask 'hactl app stop core_mosquitto' "stops or restarts an app"
 expect_ask 'hactl remove automation automation.morning_lights' "removes an automation"
+expect_ask "sed -i 's/a/b/' /homeassistant/configuration.yaml" "writes into the Home Assistant configuration"
+expect_ask 'echo "x: 1" >> /homeassistant/configuration.yaml' "writes into the Home Assistant configuration"
+expect_ask 'cp /tmp/new.yaml /homeassistant/packages/new.yaml' "writes into the Home Assistant configuration"
+expect_ask 'rm /homeassistant/packages/old.yaml' "writes into the Home Assistant configuration"
+expect_ask 'python3 -c "open(1)" > /homeassistant/x.yaml' "writes into the Home Assistant configuration"
+expect_allowed 'cat /homeassistant/configuration.yaml'
+expect_allowed 'grep -rn "light.kitchen" /homeassistant --include=*.yaml'
+expect_allowed 'ls -la /homeassistant/packages'
+expect_allowed "sed -n '1,20p' /homeassistant/configuration.yaml"
+if jq -e '.permissions.deny | index("Edit(//homeassistant/**)") != null' "$HA_SHIPPED" >/dev/null; then pass "the edit tools are closed for the Home Assistant configuration (hactl edit is the way)"; else fail "no deny rule for editing /homeassistant"; fi
+HA_CONFIG="$ROOT/platforms/homeassistant/config.yaml"
+if grep -A1 'type: homeassistant_config' "$HA_CONFIG" | grep -q 'read_only: false'; then pass "the Home Assistant configuration is mapped for writing"; else fail "the Home Assistant configuration is still read-only in config.yaml"; fi
 expect_allowed 'hactl diff automation automation.morning_lights'
 expect_allowed 'hactl list saved'
 expect_ask 'echo > /workspace/ha-protected.txt' "protected entities"

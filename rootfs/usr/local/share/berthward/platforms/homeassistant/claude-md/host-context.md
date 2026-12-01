@@ -120,8 +120,60 @@ and send everything.
 - **Protected entities** cannot appear anywhere in a configuration you write,
   and a script, automation or scene that names one cannot be started.
 - **Written in YAML, not in the editor?** `hactl get` says so (it has no id).
-  Such an automation is in the files under `/homeassistant`, which you can
-  read and not change: give the owner the YAML to paste.
+  Such an automation is in the files under `/homeassistant`: see the next
+  section.
+
+## Editing the YAML files
+
+Some things have no API: `configuration.yaml`, packages, entities and
+automations written by hand in YAML. `hactl edit` changes those files, and it
+is the only way you write there (the edit tools are closed for the folder,
+and a shell command that writes into it asks with a reason).
+
+```bash
+hactl edit configuration.yaml <<'EOF'
+<<<<<<< OLD
+recorder:
+  purge_keep_days: 10
+=======
+recorder:
+  purge_keep_days: 30
+>>>>>>> NEW
+EOF
+hactl restore file configuration.yaml    # the file as it was before
+```
+
+Each block is the text as it is now, exactly, and the text it becomes; a
+command may carry several blocks. An empty old text adds the new text at the
+end of the file, or makes a new file. The owner sees the blocks in the
+approval, so keep each one to what changes plus the lines needed to find it.
+
+- **The API comes first.** Anything `hactl set` can change goes through
+  `hactl set`, also when it is stored in `automations.yaml`, `scripts.yaml`
+  or `scenes.yaml`; `hactl edit` refuses those three files.
+- **Read the file first,** right before the edit: Home Assistant or the
+  owner may have changed it since you last looked, and the old text has to
+  match exactly, once.
+- **Refused:** `.storage`, `secrets.yaml`, hidden files, `custom_components`,
+  `www`, and anything that is not a YAML file. For a secret, write
+  `!secret <name>` and ask the owner to add the value to `secrets.yaml`.
+- **What `hactl edit` does around the write:** it saves the file as it was
+  under `ha-saved/file/`, refuses a result that is not YAML, writes, and runs
+  Home Assistant's configuration check. If the check fails, or warns of
+  something it did not warn of before (an integration that does not exist is
+  only a warning), it puts the file back and shows why.
+- **Nothing is loaded by the edit.** Then `hactl reload <domain>` where a
+  reload is enough, or `hactl restart` (after `hactl check restart`) for
+  settings such as `recorder`, `logger` or `http`. Say which one it needs.
+- **Keep the style of the file:** its indentation, its quoting, its old
+  syntax (`service:`, `platform:`). Do not reformat what you were not asked
+  to change.
+- **New YAML entities get a `unique_id`,** and new YAML automations an `id`,
+  or they cannot be managed or traced later. Never change an existing one.
+- **A rename touches more than one place:** search the files, the automations
+  and the dashboards for the old entity id, change every reference you can,
+  list the ones you cannot (dashboards, Node-RED), and verify one device at
+  a time.
 
 ### Good practice
 

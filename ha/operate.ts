@@ -14,6 +14,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync
 import { join } from 'node:path'
 import { Api, HaError } from './api'
 import { build, refuseIfReachesProtected } from './build'
+import { editFile, restoreFile } from './files'
 import { UsageError, cell, clean, domainOf, loadWorld, localStamp, printRows, type Args, type State, type World } from './lib'
 
 export const OPERATE_VERBS = ['call', 'reload', 'restart', 'update', 'backup', 'app']
@@ -443,6 +444,8 @@ export async function operate(api: () => Api, verb: string, args: Args): Promise
     case 'app':
       return app(api(), args)
   }
+  if (verb === 'edit') return editFile(api(), args)
+  if (verb === 'restore' && args.words[0] === 'file') return restoreFile(api(), args)
   if (BUILD_VERBS.includes(verb)) return build(api(), verb, args)
   return 64
 }
