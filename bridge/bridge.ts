@@ -41,7 +41,7 @@ import { basename, dirname, join, sep } from 'node:path'
 import {
   accepts,
   chunk,
-  describeRequest,
+  showRequest,
   requestBody,
   REQUEST_SHOWN,
   formatSize,
@@ -362,7 +362,8 @@ function settle(id: string, decision: Decision, note: string): void {
 
 async function requestApproval(chat: string, toolName: string, input: unknown): Promise<string> {
   const id = randomUUID()
-  const summary = describeRequest(toolName, input)
+  const shown = showRequest(toolName, input)
+  const summary = shown.text
   const row = new ActionRowBuilder<ButtonBuilder>().addComponents(
     new ButtonBuilder().setCustomId(`perm:allow:${id}`).setLabel('Allow').setStyle(ButtonStyle.Success),
     new ButtonBuilder().setCustomId(`perm:deny:${id}`).setLabel('Deny').setStyle(ButtonStyle.Danger),
@@ -386,7 +387,7 @@ async function requestApproval(chat: string, toolName: string, input: unknown): 
   pending.set(id, p)
   // A request too long to show is attached in full: Allow approves all of it.
   const full = requestBody(toolName, input)
-  const files = full.length > REQUEST_SHOWN ? [{ attachment: Buffer.from(full, 'utf8'), name: 'request.txt' }] : []
+  const files = shown.cut || full.length > REQUEST_SHOWN ? [{ attachment: Buffer.from(full, 'utf8'), name: 'request.txt' }] : []
   p.message = await post(chat, summary, { components: [row], files })
   // Answered before the call that posted it returned: close the request now.
   if (p.message && p.note !== undefined) {

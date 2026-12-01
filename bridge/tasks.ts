@@ -19,11 +19,14 @@ import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import {
+  changedLines,
   cleanEscapes,
   cronMatches,
   decideNotice,
   isQuietAnswer,
   parseTaskConfig,
+  renderSegments,
+  shellSegments,
   TASK_NAME,
   type TaskConfig,
   type TaskRunState,
@@ -64,6 +67,11 @@ interface TasksState {
   approved: Record<string, string>
   /** name → content hash the user rejected or was already asked about. */
   asked: Record<string, string>
+  /**
+   * name → the files as the user approved them, so that a later change can
+   * be shown as what changed. Absent for a task approved by an older version.
+   */
+  bodies?: Record<string, { json: string; body: string }>
   runs: Record<string, TaskRunState & { lastRun?: number; lastResult?: string }>
 }
 
@@ -195,19 +203,37 @@ export class Tasks {
   }
 
   private async askApprovalNow(t: Task): Promise<void> {
-    const lang = t.config.kind === 'script' ? 'bash' : 'md'
-    let body = t.body.replace(/```/g, '`\u200b``')
-    // Approve covers the whole file, so a long one is attached in full.
+    // Approve covers the whole file, so what is not shown is attached in full.
     const bodyFile = t.config.kind === 'script' ? 'check.sh' : 'prompt.md'
-    const cut = t.body.length > TASK_SHOWN
-    if (cut) body = body.slice(0, TASK_SHOWN) + `\n… (cut: the complete ${bodyFile} is attached)`
-    const files = cut ? [{ attachment: Buffer.from(t.body, 'utf8'), name: bodyFile }] : []
-    let settings = t.json
-    try {
-      settings = JSON.stringify(JSON.parse(t.json))
-    } catch {}
-    settings = settings.replace(/`/g, "'").slice(0, 300)
+    const cutNote = `(cut: the complete ${bodyFile} is attached)`
+    const normal = (json: string): string => {
+      try {
+        return JSON.stringify(JSON.parse(json))
+      } catch {
+        return json
+      }
+    }
+    const inline = (json: string): string => normal(json).replace(/`/g, "'").slice(0, 300)
     const changed = this.state.approved[t.name] !== undefined
+    // What was approved last time, when this version of the bridge saw it.
+    const before = changed ? this.state.bodies?.[t.name] : undefined
+    let shown: { text: string; cut: boolean }
+    let intro = ''
+    let attach: boolean
+    if (before && before.body !== t.body) {
+      // A changed task is shown as what changed; the file as it is now is attached.
+      shown = renderSegments([{ lang: 'diff', text: changedLines(before.body, t.body) }], TASK_SHOWN, cutNote)
+      intro = `\nWhat changed in \`${bodyFile}\` (\`-\` as you approved it, \`+\` as it is now). The complete file is attached.`
+      attach = true
+    } else {
+      // A script's Python part is coloured as Python, the rest as shell.
+      const segments = t.config.kind === 'script' ? shellSegments(t.body, 'bash', false) : [{ lang: 'md', text: t.body.replace(/\n+$/, '') }]
+      shown = renderSegments(segments, TASK_SHOWN, cutNote)
+      if (before) intro = `\n\`${bodyFile}\` is as you approved it; only the settings changed.`
+      attach = shown.cut
+    }
+    const files = attach ? [{ attachment: Buffer.from(t.body, 'utf8'), name: bodyFile }] : []
+    const was = before && normal(before.json) !== normal(t.json) ? ` (was \`${inline(before.json)}\`)` : ''
     const row = new ActionRowBuilder<ButtonBuilder>().addComponents(
       new ButtonBuilder().setCustomId(`task:approve:${t.name}:${t.hash.slice(0, 16)}`).setLabel('Approve').setStyle(ButtonStyle.Success),
       new ButtonBuilder().setCustomId(`task:reject:${t.name}:${t.hash.slice(0, 16)}`).setLabel('Reject').setStyle(ButtonStyle.Danger),
@@ -218,8 +244,9 @@ export class Tasks {
         (t.config.kind === 'script'
           ? ' (runs as root in the container, without further prompts)'
           : ' (Claude runs it read-only; each run uses your Claude plan)') +
-        `\n\`task.json\`: \`${settings}\`` +
-        `\n\`\`\`${lang}\n${body}\n\`\`\``,
+        `\n\`task.json\`: \`${inline(t.json)}\`${was}` +
+        intro +
+        `\n${shown.text}`,
       { components: [row], files },
     )
     // Not delivered (Discord unreachable): the next tick asks again.
@@ -235,10 +262,12 @@ export class Tasks {
     if (!t || !t.hash.startsWith(hashPrefix)) return '♻️ This task changed since; see the newer request.'
     if (verdict === 'approve') {
       this.state.approved[name] = t.hash
+      ;(this.state.bodies ??= {})[name] = { json: t.json, body: t.body }
       this.save()
       return `✅ Task \`${name}\` approved by ${user}. It runs on its schedule (\`${t.config.schedule}\`); \`/run ${name}\` runs it now.`
     }
     delete this.state.approved[name]
+    delete this.state.bodies?.[name]
     this.save()
     return `❌ Task \`${name}\` rejected by ${user}. It will not run. Editing the task asks again.`
   }
@@ -250,7 +279,7 @@ export class Tasks {
    */
   private forget(present: Set<string>): void {
     let changed = false
-    for (const map of [this.state.approved, this.state.asked, this.state.runs] as Array<Record<string, unknown>>) {
+    for (const map of [this.state.approved, this.state.asked, this.state.runs, this.state.bodies ?? {}] as Array<Record<string, unknown>>) {
       for (const name of Object.keys(map)) {
         if (!present.has(name)) {
           delete map[name]
