@@ -158,6 +158,7 @@ describe('reload', () => {
     const r = await hactl(['reload', 'light'])
     expect(r.code).toBe(1)
     expect(r.err).toContain('Reloadable: all, core, automation, script.')
+    expect(r.err).toContain('only a restart loads it')
     expect((await hactl(['reload'])).code).toBe(64)
     expect(ha.posts).toEqual([])
   })

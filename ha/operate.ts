@@ -209,7 +209,10 @@ async function reload(api: Api, args: Args): Promise<number> {
     const domains = (await api.core('/services')) as Array<{ domain: string; services: Record<string, unknown> }>
     const reloadable = domains.filter(d => 'reload' in d.services).map(d => d.domain).sort()
     if (!reloadable.includes(what)) {
-      console.error(`"${what}" cannot be reloaded on its own. Reloadable: all, core, ${reloadable.join(', ')}.`)
+      console.error(
+        `"${what}" cannot be reloaded on its own. Reloadable: all, core, ${reloadable.join(', ')}.\n` +
+          'If its section in the configuration is new, the integration is not loaded yet, and only a restart loads it (`hactl check restart`).',
+      )
       return 1
     }
     service = `${what}.reload`
