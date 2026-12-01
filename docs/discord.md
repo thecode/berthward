@@ -126,6 +126,10 @@ in green with `+`. Text that a command is given, such as a Python snippet or a
 configuration, is shown in a block of its own in its own language. A request
 that is too long for one message is cut and attached in full.
 
+The colours are Discord's. On a computer every block is coloured. On a phone
+only diffs are, so the red and green of a change show everywhere, and a
+Python or YAML block is plain text there.
+
 On Home Assistant, a request that changes an automation, script, scene or
 helper that already exists starts with **What changes**: only the lines that
 differ from what Home Assistant has now. The complete new configuration
