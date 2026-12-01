@@ -43,14 +43,21 @@ the better one to keep. And the Supervisor does not build the app: it pulls
 a version may only be offered once its image exists. That gives the rules for
 a release:
 
-- **A release sets `version` to its own number**, in the commit that is
-  tagged. The publish workflow refuses a tag whose number is not the one in
-  `config.yaml`.
+- **Nobody sets `version` by hand.** `config.yaml` here says `"dev"`. The
+  `store` job of the publish workflow writes the tag's number into the copy,
+  so the version offered and the image's tag come from the same place.
 - **The folder is copied to the app repository after the image is
   published**, not before. Users are offered the update when `version`
-  changes there. The `store` job of the publish workflow does it, with
-  `platforms/homeassistant/store-copy.sh`; it pushes with a deploy key of the
-  app repository, kept as the secret `APPS_DEPLOY_KEY`.
+  changes there. The job uses `platforms/homeassistant/store-copy.sh` and
+  pushes with a deploy key of the app repository, kept as the secret
+  `APPS_DEPLOY_KEY`.
+- **The change log is written from the release notes.** Home Assistant shows
+  `CHANGELOG.md` from the app's folder on the app's page and with an update.
+  `platforms/homeassistant/changelog.sh` writes it at a release, the way
+  `template-changes.sh` does for Unraid: one entry per release since the
+  first one for Home Assistant, with the lines under breaking changes, new
+  features, bug fixes and enhancements. So a pull request's title and label
+  are what a user reads there.
 - A change to the app's page (`DOCS.md`, a translation) reaches users with
   the next release, not before.
 - Do not add a `repository.yaml` here: the same app from two addresses is
