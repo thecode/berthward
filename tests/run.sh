@@ -791,6 +791,23 @@ for v in $write_verbs; do
 done
 if [ -n "$write_verbs" ] && [ -z "$clash" ]; then pass "no verb that changes something is on the allow list"; else fail "write verbs on the allow list:$clash"; fi
 if jq -e '.permissions.allow | index("Bash(hactl *)") == null' "$HA_SHIPPED" >/dev/null; then pass "hactl as a whole is not allowed"; else fail "the allow list has hactl with any verb"; fi
+# An ask entry outranks an allow entry, so a write verb asks even if the
+# owner allows hactl as a whole.
+unasked=""
+for v in $write_verbs; do
+  jq -e --arg r "Bash(hactl $v *)" '.permissions.ask | index($r) != null' "$HA_SHIPPED" >/dev/null || unasked="$unasked $v"
+done
+if [ -n "$write_verbs" ] && [ -z "$unasked" ]; then pass "every verb that changes something is on the ask list"; else fail "write verbs missing from the ask list:$unasked"; fi
+if jq -e '.permissions.ask | (index("Edit(//config/ha-protected.txt)") != null) and (index("Edit(//workspace/ha-protected.txt)") != null)' "$HA_SHIPPED" >/dev/null; then pass "editing the list of protected entities asks"; else fail "no ask rule for ha-protected.txt"; fi
+expect_ask 'hactl restart --idle' "restarts Home Assistant"
+expect_ask 'hactl update core' "updates"
+expect_ask 'hactl app stop core_mosquitto' "stops or restarts an app"
+expect_ask 'echo > /workspace/ha-protected.txt' "protected entities"
+expect_ask "sed -i '/panel/d' /config/ha-protected.txt" "protected entities"
+expect_ask 'HACTL_READONLY= hactl call light.turn_on light.kitchen' "read-only"
+expect_allowed 'hactl check restart'
+expect_allowed 'hactl list protected'
+if grep -q "HACTL_READONLY: '1'" "$ROOT/bridge/tasks.ts"; then pass "a prompt task runs with hactl's read-only switch on"; else fail "tasks.ts does not set HACTL_READONLY for prompt tasks"; fi
 for f in 'secrets.yaml' '**/secrets.yaml' '.storage/auth' '.storage/auth_provider.*' '.cloud/**'; do
   if jq -e --arg r "Read(//homeassistant/$f)" '.permissions.deny | index($r) != null' "$HA_SHIPPED" >/dev/null; then pass "reading $f of Home Assistant is refused"; else fail "no deny rule for /homeassistant/$f"; fi
 done
@@ -824,7 +841,7 @@ if grep -q "^ingress_port: $(sed -n 's/^export WEB_INGRESS_PORT=//p' "$HA_START"
 # ── Test switches ────────────────────────────────────────────────────────────
 echo "test switches"
 unset_line=$(grep '^unset BRIDGE_DISCORD_API' "$BIN/entrypoint.sh")
-for v in BRIDGE_DISCORD_API BRIDGE_STATE_DIR BRIDGE_WORKDIR BRIDGE_TASKS_DIR MOUNTINFO CLAUDE_MD_DEST CLAUDE_MD_SHARE DOCKER_SOCK USERSCRIPTS_SCHEDULE HACTL_SUPERVISOR_URL HACTL_TOKEN_FILE HACTL_CONFIG_DIR; do
+for v in BRIDGE_DISCORD_API BRIDGE_STATE_DIR BRIDGE_WORKDIR BRIDGE_TASKS_DIR MOUNTINFO CLAUDE_MD_DEST CLAUDE_MD_SHARE DOCKER_SOCK USERSCRIPTS_SCHEDULE HACTL_SUPERVISOR_URL HACTL_TOKEN_FILE HACTL_CONFIG_DIR HACTL_WORKDIR HACTL_NO_WAIT; do
   case " $unset_line " in *" $v "*) pass "the start script drops $v" ;; *) fail "the start script does not drop $v" ;; esac
 done
 if grep -qE '^COPY bridge/ ' <(sed -n '/^FROM .* AS runtime/,/^FROM runtime AS test/p' "$ROOT/Dockerfile"); then fail "the runtime image copies the whole bridge folder, tests included"; else pass "the runtime image copies no bridge tests"; fi

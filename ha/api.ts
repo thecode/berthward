@@ -32,13 +32,13 @@ export class Api {
     private readonly token: string,
   ) {}
 
-  private async request(path: string, init: RequestInit = {}): Promise<Response> {
+  private async request(path: string, init: RequestInit = {}, timeout = TIMEOUT_MS): Promise<Response> {
     let res: Response
     try {
       res = await fetch(this.base + path, {
         ...init,
         headers: { authorization: `Bearer ${this.token}`, ...(init.body ? { 'content-type': 'application/json' } : {}), ...init.headers },
-        signal: AbortSignal.timeout(TIMEOUT_MS),
+        signal: AbortSignal.timeout(timeout),
       })
     } catch (e) {
       throw new HaError(`Home Assistant did not answer (${path}): ${e instanceof Error ? e.message : e}`)
@@ -54,6 +54,16 @@ export class Api {
       throw new HaError(`Supervisor refused ${path}: ${body?.message || `HTTP ${res.status}`}`)
     }
     return body.data
+  }
+
+  /** A Supervisor action; the answer's `data`. Some take minutes, hence the time limit. */
+  async supervisorPost(path: string, body: unknown, timeout = TIMEOUT_MS): Promise<any> {
+    const res = await this.request(path, { method: 'POST', body: JSON.stringify(body ?? {}) }, timeout)
+    const answer = (await res.json().catch(() => null)) as { result?: string; message?: string; data?: unknown } | null
+    if (!res.ok || answer?.result !== 'ok') {
+      throw new HaError(`Supervisor refused ${path}: ${answer?.message || `HTTP ${res.status}`}`)
+    }
+    return answer.data
   }
 
   /** A Supervisor endpoint that answers with text (logs). */

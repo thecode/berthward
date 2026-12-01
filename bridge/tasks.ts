@@ -339,7 +339,8 @@ export class Tasks {
         '--append-system-prompt', promptTaskSystem(),
         ...(this.host.model ? ['--model', this.host.model] : []),
       ]
-      const r = await this.exec(['claude', ...args], this.host.workdir, {}, t.body, t.config.timeout)
+      // Nobody is there to ask, so hactl refuses every verb that changes Home Assistant.
+      const r = await this.exec(['claude', ...args], this.host.workdir, { HACTL_READONLY: '1' }, t.body, t.config.timeout)
       let result: any = null
       try {
         result = JSON.parse(r.stdout)

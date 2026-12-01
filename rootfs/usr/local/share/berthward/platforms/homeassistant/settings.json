@@ -29,7 +29,18 @@
       "Read(//homeassistant/.storage/core.config_entries)",
       "Read(//homeassistant/.storage/cloud)",
       "Read(//homeassistant/.storage/http)",
-      "Read(//homeassistant/.storage/http.auth)"
+      "Read(//homeassistant/.storage/http.auth)",
+      "Bash(hactl call *)",
+      "Bash(hactl reload *)",
+      "Bash(hactl restart *)",
+      "Bash(hactl update *)",
+      "Bash(hactl backup *)",
+      "Bash(hactl app *)",
+      "Bash(hactl set *)",
+      "Bash(hactl remove *)",
+      "Bash(hactl restore *)",
+      "Edit(//config/ha-protected.txt)",
+      "Edit(//workspace/ha-protected.txt)"
     ]
   }
 }

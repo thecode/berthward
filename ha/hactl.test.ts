@@ -44,12 +44,12 @@ describe('the verb decides', () => {
     expect(ha.requests.length).toBe(before)
   })
 
-  test('verbs that would change something are refused, by name, before any request', async () => {
+  test('the verbs that edit automations do not exist yet and are refused by name, before any request', async () => {
     const before = ha.requests.length
-    for (const verb of ['call', 'reload', 'restart', 'update', 'backup', 'app', 'set', 'remove', 'restore']) {
-      const r = await hactl([verb, 'light.turn_on'])
+    for (const verb of ['set', 'remove', 'restore']) {
+      const r = await hactl([verb, 'automation.morning_lights'])
       expect(r.code).toBe(64)
-      expect(r.err).toContain('cannot change anything yet')
+      expect(r.err).toContain('not in this release')
     }
     expect(ha.requests.length).toBe(before)
   })
@@ -130,7 +130,7 @@ describe('looking at things', () => {
   test('--limit cuts the list and says how much is left; --fields and --json shape it', async () => {
     const cut = await hactl(['list', 'entities', '--limit', '2'])
     expect(cut.out.trim().split('\n').length).toBe(4)
-    expect(cut.out).toContain('… and 9 more entities')
+    expect(cut.out).toContain('… and 12 more entities')
     const json = JSON.parse((await hactl(['list', 'entities', '--domain', 'sun', '--json', '--fields', 'entity_id,state'])).out)
     expect(json).toEqual([{ entity_id: 'sun.sun', state: 'below_horizon' }])
     expect((await hactl(['list', 'entities', '--limit', 'many'])).code).toBe(64)
@@ -254,7 +254,7 @@ describe('secrets stay where they are', () => {
 
 describe('text from Home Assistant is data', () => {
   test('escape sequences and control characters are removed', () => {
-    expect(clean('a\x1b[31mred\x1b[0m b\x1b]0;title\x07c\rd\x00e‮f​g')).toBe('ared bcdefg')
+    expect(clean('a\x1b[31mred\x1b[0m b\x1b]0;title\x07c\rd\x00e\u202Ef\u200Bg')).toBe('ared bcdefg')
     expect(clean('tab\tand\nnewline stay')).toBe('tab\tand\nnewline stay')
   })
 
@@ -298,7 +298,7 @@ describe('scan', () => {
     expect(out).toContain('- **Home Assistant Core 2026.11.3** | Supervisor 2026.11.0 | Home Assistant OS 18.4 | qemux86-64 (amd64)')
     expect(out).toContain('### Apps (2 installed)')
     expect(out).toContain('- Mosquitto broker (`core_mosquitto`, 6.5.0, started, update to 6.5.1 available)')
-    expect(out).toContain('### Entities (11)')
+    expect(out).toContain('### Entities (14)')
     expect(out).toContain('light 2')
     expect(out).toContain('**Areas:** Kitchen, Bedroom')
     expect(out).toContain('**Integrations (2):** hue, met')

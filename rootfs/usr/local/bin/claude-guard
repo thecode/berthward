@@ -137,7 +137,15 @@ PROC_ENV="(/proc/([0-9]+|\*|[^[:space:]\"'/]*[\$\[?{][^[:space:]\"'/]*)(/task/[^
 # The Supervisor's token opens Home Assistant's whole API. `hactl` reads it
 # from its file; nothing else has a reason to name the file or the variable.
 HA_TOKEN='(berthward/supervisor-token|SUPERVISOR_TOKEN)'
+# hactl's verbs that change Home Assistant ask through the permission rules.
+# These add the reason, and keep the question in place in auto mode.
+HACTL="${B}hactl[[:space:]]+"
 ask_rules=(
+  "changes the owner's list of protected entities (only the owner decides what is off limits)|ha-protected\.txt"
+  "touches hactl's read-only switch (a scheduled task must not change Home Assistant)|HACTL_READONLY"
+  "restarts Home Assistant Core (automations and device control stop until it is back)|${HACTL}restart${T}"
+  "updates Home Assistant or an app (it restarts what it updates)|${HACTL}update${T}"
+  "stops or restarts an app|${HACTL}app[[:space:]]+(stop|restart)${T}"
   "names the Supervisor's token (it opens all of Home Assistant; hactl is the way to use it)|${HA_TOKEN}"
   "reads the environment of other processes (the container's own holds the bot token)|${PROC_ENV}"
   "downloads and runs code from the network|((curl|wget)[^|;&]*\|[[:space:]]*(sudo[[:space:]]+)?${SH}${T}|${SH}[[:space:]]+-c[[:space:]]+${Q}\\\$\((curl|wget)|<\((curl|wget))"
