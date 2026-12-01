@@ -53,5 +53,6 @@
   "Bash(hactl logs *)": 9,
   "Bash(hactl trace *)": 9,
   "Bash(hactl template *)": 9,
-  "Bash(hactl check *)": 9
+  "Bash(hactl check *)": 9,
+  "Bash(hactl diff *)": 9
 }

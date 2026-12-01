@@ -87,6 +87,13 @@ export class Api {
     }
   }
 
+  /** Removes what a Core REST path names. */
+  async coreDelete(path: string): Promise<void> {
+    const res = await this.request('/core/api' + path, { method: 'DELETE' })
+    if (res.status === 404) throw new HaError(`Home Assistant has no such thing: ${path}`)
+    if (!res.ok) throw new HaError(`Home Assistant refused to remove ${path}: ${(await res.text()).slice(0, 300) || `HTTP ${res.status}`}`)
+  }
+
   /**
    * Core WebSocket commands, sent together on one connection. Resolves with
    * each command's result, in order; a command Home Assistant refuses fails

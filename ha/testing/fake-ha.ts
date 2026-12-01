@@ -17,8 +17,10 @@ export interface FakeHa {
   garageMoving: boolean
   /** Entities that are unavailable once Core has been restarted. */
   unavailableAfterRestart: string[]
-  /** The body of every POST, by "POST <path>", in the order they came. */
+  /** The body of every POST, DELETE and changing WebSocket command, in the order they came. */
   posts: Array<{ path: string; body: any }>
+  /** What is stored under a kind ("automation", "script", "scene") and an id. */
+  stored(kind: string, id: string): any
   /** Puts the house back as it was. */
   reset(): void
   stop(): void
@@ -45,6 +47,7 @@ const INITIAL_STATES = () => [
   state('automation.morning_lights', 'on', { friendly_name: 'Morning lights', id: '1700000000001', last_triggered: '2026-11-30T05:00:00+00:00' }),
   state('automation.yaml_only', 'on', { friendly_name: 'Written in YAML' }),
   state('script.goodnight', 'off', { friendly_name: 'Goodnight' }),
+  state('script.panel_reset', 'off', { friendly_name: 'Panel reset' }),
   state('scene.movie', '2026-11-29T19:00:00+00:00', { friendly_name: 'Movie', id: '1700000000002' }),
   state('input_boolean.guest_mode', 'off', { friendly_name: 'Guest mode' }),
   state('update.home_assistant_core_update', 'on', { friendly_name: 'Home Assistant Core Update', title: 'Home Assistant Core', installed_version: '2026.11.3', latest_version: '2026.12.0' }),
@@ -93,7 +96,65 @@ const APP = {
   schema: [{ name: 'logins', type: 'schema' }, { name: 'require_certificate', type: 'boolean' }],
 }
 
+/** Stored configurations, as Home Assistant's editors keep them. */
+const INITIAL_CONFIGS = (): Record<string, Record<string, any>> => ({
+  automation: {
+    '1700000000001': { id: '1700000000001', alias: 'Morning lights', triggers: [{ trigger: 'time', at: '07:00:00' }], actions: [{ action: 'light.turn_on', target: { entity_id: 'light.kitchen' } }] },
+  },
+  script: {
+    goodnight: { alias: 'Goodnight', sequence: [{ action: 'light.turn_off', target: { entity_id: 'all' } }] },
+    panel_reset: { alias: 'Panel reset', sequence: [{ action: 'switch.turn_off', target: { entity_id: 'switch.panel_feed' } }] },
+  },
+  scene: {
+    '1700000000002': { id: '1700000000002', name: 'Movie', entities: { 'light.kitchen': { state: 'off' } } },
+  },
+})
+let CONFIGS = INITIAL_CONFIGS()
+const INITIAL_HELPERS = (): Record<string, any[]> => ({ input_boolean: [{ id: 'guest_mode', name: 'Guest mode', icon: null }] })
+let HELPERS = INITIAL_HELPERS()
+/** Every WebSocket command that changed something, for the tests to look at. */
+const wsWrites: Array<{ path: string; body: any }> = []
+const slug = (text: string): string => text.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '')
+
+function helperCommand(domain: string, action: string, msg: any): unknown {
+  const list = (HELPERS[domain] ??= [])
+  const { id: _id, type: _type, [`${domain}_id`]: target, ...fields } = msg
+  wsWrites.push({ path: `WS ${domain}/${action}`, body: { ...(target ? { [`${domain}_id`]: target } : {}), ...fields } })
+  if (action === 'create') {
+    if (!fields.name) throw new Error("required key not provided @ data['name']")
+    const created = { id: slug(String(fields.name)), icon: null, ...fields }
+    list.push(created)
+    STATES.push(state(`${domain}.${created.id}`, 'off', { friendly_name: fields.name }))
+    return created
+  }
+  const index = list.findIndex(h => h.id === target)
+  if (index < 0) throw new Error('Unable to find ' + target)
+  if (action === 'delete') {
+    list.splice(index, 1)
+    STATES = STATES.filter(s => s.entity_id !== `${domain}.${target}`)
+    return null
+  }
+  list[index] = { ...list[index], ...fields }
+  return list[index]
+}
+
 const WS: Record<string, (msg: any) => unknown> = {
+  'input_boolean/list': () => HELPERS.input_boolean ?? [],
+  'input_boolean/create': msg => helperCommand('input_boolean', 'create', msg),
+  'input_boolean/update': msg => helperCommand('input_boolean', 'update', msg),
+  'input_boolean/delete': msg => helperCommand('input_boolean', 'delete', msg),
+  'timer/list': () => HELPERS.timer ?? [],
+  'timer/create': msg => helperCommand('timer', 'create', msg),
+  validate_config: msg => {
+    const bad = (items: unknown) => ([] as any[]).concat(items ?? []).find(i => i?.action === 'bogus.service' || i?.trigger === 'bogus')
+    const result: Record<string, unknown> = {}
+    for (const part of ['triggers', 'conditions', 'actions']) {
+      if (msg[part] === undefined) continue
+      const found = bad(msg[part])
+      result[part] = found ? { valid: false, error: `Unknown ${part === 'triggers' ? 'trigger platform' : 'action'}: ${found.action ?? found.trigger}` } : { valid: true, error: null }
+    }
+    return result
+  },
   'config/entity_registry/list': () => ENTITY_REGISTRY,
   'config/device_registry/list': () => DEVICE_REGISTRY,
   'config/area_registry/list': () => AREA_REGISTRY,
@@ -131,8 +192,12 @@ export function startFakeHa(): FakeHa {
     garageMoving: false,
     unavailableAfterRestart: [],
     stop: () => {},
+    stored: (kind, id) => CONFIGS[kind]?.[id],
     reset() {
       STATES = INITIAL_STATES()
+      CONFIGS = INITIAL_CONFIGS()
+      HELPERS = INITIAL_HELPERS()
+      wsWrites.length = 0
       restarted = false
       fake.invalidConfig = false
       fake.garageMoving = false
@@ -141,6 +206,8 @@ export function startFakeHa(): FakeHa {
     },
   }
   STATES = INITIAL_STATES()
+  CONFIGS = INITIAL_CONFIGS()
+  HELPERS = INITIAL_HELPERS()
   /** The house as it is now: the garage door and a restart change it. */
   const statesNow = () =>
     STATES.map(s =>
@@ -166,10 +233,32 @@ export function startFakeHa(): FakeHa {
         return Response.json({ result: 'error', message: 'Unauthorized' }, { status: 401 })
       }
       // ── What changes something ──
+      const removal = req.method === 'DELETE' ? /^\/core\/api\/config\/(automation|script|scene)\/config\/([^/]+)$/.exec(path) : null
+      if (removal) {
+        const [, kind, id] = removal
+        posts.push({ path: `DELETE ${path}`, body: null })
+        if (!CONFIGS[kind][id]) return Response.json({ message: 'Resource not found' }, { status: 404 })
+        delete CONFIGS[kind][id]
+        STATES = STATES.filter(s => !(kind === 'script' ? s.entity_id === `script.${id}` : s.entity_id.startsWith(kind + '.') && s.attributes.id === id))
+        return Response.json({ result: 'ok' })
+      }
       const isRead = path === '/core/api/template' || path === '/core/api/config/core/check_config'
       if (req.method === 'POST' && !isRead) {
         const body = await req.json().catch(() => ({}))
         posts.push({ path, body })
+        const stored = /^\/core\/api\/config\/(automation|script|scene)\/config\/([^/]+)$/.exec(path)
+        if (stored) {
+          const [, kind, id] = stored
+          const title = kind === 'scene' ? body.name : body.alias
+          if (!title) return Response.json({ message: `Message malformed: required key not provided @ data['${kind === 'scene' ? 'name' : 'alias'}']` }, { status: 400 })
+          const entity = kind === 'script' ? `script.${id}` : `${kind}.${slug(String(title))}`
+          const known = STATES.find(s => (kind === 'script' ? s.entity_id === entity : s.entity_id.startsWith(kind + '.') && s.attributes.id === id))
+          if (known) known.attributes.friendly_name = title
+          else STATES.push(state(entity, kind === 'automation' ? 'on' : 'off', kind === 'script' ? { friendly_name: title } : { friendly_name: title, id }))
+          // Home Assistant keeps what it was sent, and adds a default of its own to an automation.
+          CONFIGS[kind][id] = kind === 'automation' && body.mode === undefined && body.alias === 'Gets a default' ? { ...body, mode: 'single' } : body
+          return Response.json({ result: 'ok' })
+        }
         const service = /^\/core\/api\/services\/([a-z_]+)\/([a-z_]+)$/.exec(path)
         if (service) {
           const ids = ([] as string[]).concat(body.entity_id ?? [])
@@ -244,9 +333,8 @@ export function startFakeHa(): FakeHa {
           { domain: 'homeassistant', services: { reload_all: { fields: {} }, reload_core_config: { fields: {} }, turn_off: { fields: {} } } },
         ])
       }
-      if (core === '/config/automation/config/1700000000001') return Response.json({ id: '1700000000001', alias: 'Morning lights', triggers: [{ trigger: 'time', at: '07:00:00' }], actions: [{ action: 'light.turn_on', target: { entity_id: 'light.kitchen' } }] })
-      if (core === '/config/script/config/goodnight') return Response.json({ alias: 'Goodnight', sequence: [{ action: 'light.turn_off', target: { entity_id: 'all' } }] })
-      if (core === '/config/scene/config/1700000000002') return Response.json({ id: '1700000000002', name: 'Movie', entities: { 'light.kitchen': { state: 'off' } } })
+      const wanted = /^\/config\/(automation|script|scene)\/config\/([^/]+)$/.exec(core)
+      if (wanted && req.method === 'GET' && CONFIGS[wanted[1]][decodeURIComponent(wanted[2])]) return Response.json(CONFIGS[wanted[1]][decodeURIComponent(wanted[2])])
       if (core.startsWith('/config/') && req.method === 'GET') return Response.json({ message: 'Resource not found' }, { status: 404 })
       if (core === '/config/core/check_config' && req.method === 'POST') {
         return Response.json(fake.invalidConfig ? { result: 'invalid', errors: 'Integration error: bogus - Integration not found.', warnings: null } : { result: 'valid', errors: null, warnings: null })
@@ -288,7 +376,9 @@ export function startFakeHa(): FakeHa {
         const handler = WS[msg.type]
         try {
           if (!handler) throw new Error('Unknown command.')
-          ws.send(JSON.stringify({ id: msg.id, type: 'result', success: true, result: handler(msg) }))
+          const result = handler(msg)
+          while (wsWrites.length) posts.push(wsWrites.shift()!)
+          ws.send(JSON.stringify({ id: msg.id, type: 'result', success: true, result }))
         } catch (e) {
           ws.send(JSON.stringify({ id: msg.id, type: 'result', success: false, error: { code: 'not_found', message: (e as Error).message } }))
         }

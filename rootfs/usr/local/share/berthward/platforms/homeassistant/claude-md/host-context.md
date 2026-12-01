@@ -64,8 +64,64 @@ hactl app restart core_mosquitto   # also start, stop
 - **Scheduled prompt tasks are read-only.** There is nobody to ask, so every
   verb in this section is refused there. Report; do not act.
 - Not possible from here: restarting or shutting down the host, restoring a
-  backup, installing or removing apps, and editing automations, scripts,
-  scenes or helpers. Offer the YAML or the steps for the owner to do it.
+  backup, installing or removing apps, and changing dashboards, areas or the
+  entity and device registries. Offer the steps for the owner to do it.
+
+## Building automations, scripts, scenes and helpers
+
+```bash
+hactl get automation automation.morning_lights     # what is stored now
+hactl diff automation automation.morning_lights <<'EOF'   # what would change
+alias: Morning lights
+triggers:
+  - trigger: time
+    at: "06:30:00"
+actions:
+  - action: light.turn_on
+    target:
+      entity_id: light.kitchen
+EOF
+hactl set automation automation.morning_lights <<'EOF'    # asks the owner
+…the same configuration…
+EOF
+hactl set automation new <<'EOF' …        # a new one; also: set script <name>,
+hactl set helper input_boolean new <<'EOF' …   # set scene <id>, set helper <domain> <id>
+hactl remove automation automation.x     # asks; a copy is saved first
+hactl restore automation <id>            # the copy saved before the last change
+hactl list saved                         # every saved copy
+```
+
+The configuration goes on standard input, as YAML or JSON, in the same
+command, so the owner reads all of it in the approval. It is the whole
+configuration, not a patch: start from `hactl get …`, change what is asked,
+and send everything.
+
+- **Look first.** `hactl get` what is there and `hactl diff` your version
+  against it before you ask. Show the owner the difference in words.
+- **Never guess an entity id or a service.** `hactl search` and `hactl list
+  services --domain …` tell you what exists. A wrong id makes an automation
+  that validates and does nothing.
+- **Never change an id.** `set` refuses it: traces, history and the entity
+  hang on the id. A new automation gets its id from `set automation new`.
+- **One change per approval,** and the smallest that does the job. Keep the
+  style that is there: do not rewrite `service:` to `action:` or reorder keys
+  you were not asked to touch.
+- **What `set` does around the write:** it validates an automation with Home
+  Assistant first, saves the configuration as it was under `ha-saved/` in
+  your folder, writes, then reads back and tells you if Home Assistant stored
+  something else. Read that output; "Updated" alone is not verification.
+- **Then check that it works:** the entity exists and is on (`hactl list
+  automations`), and after it should have run, `hactl trace` shows the run.
+  Do not trigger it yourself to test unless the owner asks.
+- **Undo is `hactl restore`,** not a second edit from memory.
+- **Never remove something because it looks unused.** Search for its id in
+  other automations, scripts and the files under `/homeassistant` first, say
+  what you found, and let the owner decide.
+- **Protected entities** cannot appear anywhere in a configuration you write,
+  and a script, automation or scene that names one cannot be started.
+- **Written in YAML, not in the editor?** `hactl get` says so (it has no id).
+  Such an automation is in the files under `/homeassistant`, which you can
+  read and not change: give the owner the YAML to paste.
 
 ### Good practice
 

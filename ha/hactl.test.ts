@@ -44,12 +44,10 @@ describe('the verb decides', () => {
     expect(ha.requests.length).toBe(before)
   })
 
-  test('the verbs that edit automations do not exist yet and are refused by name, before any request', async () => {
+  test('a verb that changes something, used without saying what, changes nothing', async () => {
     const before = ha.requests.length
-    for (const verb of ['set', 'remove', 'restore']) {
-      const r = await hactl([verb, 'automation.morning_lights'])
-      expect(r.code).toBe(64)
-      expect(r.err).toContain('not in this release')
+    for (const verb of ['call', 'reload', 'restart', 'update', 'backup', 'app', 'set', 'remove', 'restore']) {
+      expect((await hactl([verb])).code).toBe(64)
     }
     expect(ha.requests.length).toBe(before)
   })
@@ -60,14 +58,14 @@ describe('the verb decides', () => {
       ['get', 'info'], ['get', 'config'], ['get', 'state', 'light.kitchen'], ['get', 'entity', 'light.kitchen'],
       ['get', 'automation', 'automation.morning_lights'], ['get', 'app', 'core_mosquitto'],
       ['list', 'entities'], ['list', 'areas'], ['list', 'devices'], ['list', 'integrations'], ['list', 'services'],
-      ['list', 'automations'], ['list', 'apps'], ['list', 'updates'], ['list', 'backups'], ['list', 'issues'], ['list', 'repairs'], ['list', 'secrets'],
+      ['list', 'automations'], ['list', 'apps'], ['list', 'saved'], ['list', 'protected'], ['get', 'helper', 'input_boolean', 'guest_mode'], ['list', 'updates'], ['list', 'backups'], ['list', 'issues'], ['list', 'repairs'], ['list', 'secrets'],
       ['search', 'kitchen'], ['history', 'light.kitchen'], ['history', '--logbook'], ['logs', 'core'], ['trace', 'automation.morning_lights'], ['scan'],
     ]
     for (const args of runs) expect((await hactl(args)).code).toBe(0)
     const made = ha.requests.slice(start)
     expect(made.length).toBeGreaterThan(30)
     // Only reads: GET, and WebSocket commands that list or get.
-    for (const r of made) expect(r).toMatch(/^(GET \/|WS (config\/(entity|device|area)_registry\/(list|get)|config_entries\/get|repairs\/list_issues|trace\/(list|get))$)/)
+    for (const r of made) expect(r).toMatch(/^(GET \/|WS (config\/(entity|device|area)_registry\/(list|get)|config_entries\/get|repairs\/list_issues|trace\/(list|get)|input_boolean\/list)$)/)
   })
 
   test('the two reads that Home Assistant takes as POST are the template and the config check', async () => {
@@ -130,7 +128,7 @@ describe('looking at things', () => {
   test('--limit cuts the list and says how much is left; --fields and --json shape it', async () => {
     const cut = await hactl(['list', 'entities', '--limit', '2'])
     expect(cut.out.trim().split('\n').length).toBe(4)
-    expect(cut.out).toContain('… and 12 more entities')
+    expect(cut.out).toContain('… and 13 more entities')
     const json = JSON.parse((await hactl(['list', 'entities', '--domain', 'sun', '--json', '--fields', 'entity_id,state'])).out)
     expect(json).toEqual([{ entity_id: 'sun.sun', state: 'below_horizon' }])
     expect((await hactl(['list', 'entities', '--limit', 'many'])).code).toBe(64)
@@ -298,7 +296,7 @@ describe('scan', () => {
     expect(out).toContain('- **Home Assistant Core 2026.11.3** | Supervisor 2026.11.0 | Home Assistant OS 18.4 | qemux86-64 (amd64)')
     expect(out).toContain('### Apps (2 installed)')
     expect(out).toContain('- Mosquitto broker (`core_mosquitto`, 6.5.0, started, update to 6.5.1 available)')
-    expect(out).toContain('### Entities (14)')
+    expect(out).toContain('### Entities (15)')
     expect(out).toContain('light 2')
     expect(out).toContain('**Areas:** Kitchen, Bedroom')
     expect(out).toContain('**Integrations (2):** hue, met')

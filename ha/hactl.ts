@@ -13,14 +13,15 @@
 import { readFileSync } from 'node:fs'
 import { Api, HaError, readToken } from './api'
 import {
-  HELPER_DOMAINS, UsageError, cell, clean, count, domainOf, entityRow, gigabytes, loadWorld, localTime, parseArgs, pretty, printFacts, printRows, stateOf,
+  HELPER_DOMAINS, UsageError, cell, clean, count, domainOf, entityRow, gigabytes, loadWorld, localTime, parseArgs, pretty, printFacts, printRows, stateOf, storedId,
   type Args, type Row, type State,
 } from './lib'
+import { diff, getHelper, listSaved } from './build'
 import { checkAfterRestart, checkRestart, listProtected, operate } from './operate'
 
 export { clean } from './lib'
 
-const READ_VERBS = ['get', 'list', 'search', 'history', 'logs', 'trace', 'template', 'check', 'scan']
+const READ_VERBS = ['get', 'list', 'search', 'history', 'logs', 'trace', 'template', 'check', 'diff', 'scan']
 const WRITE_VERBS = ['call', 'reload', 'restart', 'update', 'backup', 'app', 'set', 'remove', 'restore']
 
 const USAGE = `usage: hactl <verb> ...
@@ -29,6 +30,7 @@ const USAGE = `usage: hactl <verb> ...
   hactl get state <entity_id>          state and attributes
   hactl get entity <entity_id>         registry entry and state
   hactl get automation|script|scene <entity_id or id>   its stored configuration
+  hactl get helper <domain> <id>       a helper's stored settings
   hactl get app <slug>                 an app; secret options are hidden
   hactl list entities [--domain light] [--area kitchen] [--state unavailable]
   hactl list areas | devices | integrations | services [--domain light]
@@ -45,6 +47,9 @@ const USAGE = `usage: hactl <verb> ...
   hactl check restart                  what a restart would interrupt
   hactl check after-restart            unavailable now against before the last restart
   hactl list protected                 entities the owner has put off limits
+  hactl list saved [kind [id]]         copies saved before changes
+  hactl diff automation|script|scene <id>     what a set would change;
+  hactl diff helper <domain> <id>             the new configuration on standard input
 
 These change something and ask the owner first:
 
@@ -55,6 +60,11 @@ These change something and ask the owner first:
   hactl update core|supervisor|os|app <slug> [--no-backup]
   hactl backup create [--name "…"]
   hactl app start|stop|restart <slug>
+  hactl set automation|script|scene <entity_id, id or "new">
+  hactl set helper <domain> <id or "new">
+                                       the configuration (JSON or YAML) on standard input
+  hactl remove automation|script|scene <id>  |  hactl remove helper <domain> <id>
+  hactl restore automation|script|scene <id> [--copy <name>]   the copy saved before the last change
 
 Options for lists: --limit N (default 50, 0 = all), --fields a,b,c, --json`
 
@@ -72,19 +82,6 @@ function hideSecrets(options: Record<string, unknown>, schema: unknown): Record<
   }
   const hideAll = (o: Record<string, unknown>): Record<string, unknown> => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, hide(k, v)]))
   return hideAll(options)
-}
-
-/** The id an automation, script or scene is stored under, from its entity id or the id itself. */
-async function storedId(api: Api, kind: string, name: string): Promise<string> {
-  if (!name.includes('.')) return name
-  if (domainOf(name) !== kind) throw new UsageError(`${name} is not a ${kind}`)
-  const state = await stateOf(api, name)
-  if (kind === 'script') return name.slice('script.'.length)
-  const id = state.attributes.id
-  if (!id) {
-    throw new HaError(`${name} has no id: it is written in YAML without one, so Home Assistant cannot hand out its configuration or keep traces. Read it in the files under /homeassistant.`)
-  }
-  return String(id)
 }
 
 // ── Verbs ────────────────────────────────────────────────────────────────────
@@ -152,6 +149,9 @@ async function get(api: Api, args: Args): Promise<void> {
       console.log(pretty(await api.core(`/config/${what}/config/${encodeURIComponent(id)}`)))
       return
     }
+    case 'helper':
+      await getHelper(api, name, args.words[2])
+      return
     case 'app': {
       const app = await api.supervisor(`/addons/${encodeURIComponent(need('the slug of an app (see hactl list apps)'))}/info`)
       const shown = {
@@ -312,6 +312,9 @@ async function list(api: Api, args: Args): Promise<void> {
     }
     case 'protected':
       listProtected(args)
+      return
+    case 'saved':
+      listSaved(args)
       return
     case 'secrets': {
       // Names only: the values never leave the file.
@@ -561,6 +564,8 @@ async function main(argv: string[]): Promise<number> {
         break
       case 'check':
         return await check(api, args)
+      case 'diff':
+        return await diff(api, args)
       case 'scan':
         await scan(api)
         break
