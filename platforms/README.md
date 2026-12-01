@@ -48,7 +48,11 @@ a release:
   `config.yaml`.
 - **The folder is copied to the app repository after the image is
   published**, not before. Users are offered the update when `version`
-  changes there.
+  changes there. The `store` job of the publish workflow does it, with
+  `platforms/homeassistant/store-copy.sh`; it pushes with a deploy key of the
+  app repository, kept as the secret `APPS_DEPLOY_KEY`.
+- A change to the app's page (`DOCS.md`, a translation) reaches users with
+  the next release, not before.
 - Do not add a `repository.yaml` here: the same app from two addresses is
   two apps to Home Assistant.
 
