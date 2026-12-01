@@ -8,8 +8,6 @@ everywhere; what differs is how a platform installs it.
 | `unraid/` | `template.xml`, the Community Applications template |
 | `homeassistant/` | The Home Assistant app: `config.yaml`, its option names, documentation and icon |
 
-Planned: TrueNAS and plain Docker (a compose file).
-
 What the running container does differently on each platform is not here but
 in the image, in `rootfs/usr/local/share/berthward/platforms/<name>/`:
 
