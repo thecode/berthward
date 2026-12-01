@@ -1103,8 +1103,9 @@ if [ ! -e "$ROOT/repository.yaml" ] && [ ! -e "$ROOT/repository.yml" ] && [ ! -e
 if grep -q 'https://github.com/thecode/home-assistant-apps' "$ROOT/README.md"; then pass "the README names the app repository"; else fail "README.md does not name thecode/home-assistant-apps"; fi
 # One app folder is copied there, so there is one config.yaml to copy.
 if [ "$(find "$ROOT" \( -name node_modules -o -name .git \) -prune -o -type f \( -name 'config.yaml' -o -name 'config.yml' -o -name 'config.json' \) -print | wc -l)" = 1 ]; then pass "one config.yaml in the repository: one app"; else fail "the repository has more or fewer than one config.yaml"; fi
-# The publish workflow compares this line with the tag, in this form.
-if grep -qE '^version: "[0-9]+\.[0-9]+\.[0-9]+(-[a-z]+\.[0-9]+)?"$' "$APP_CONFIG"; then pass "the app's version is a release number in quotes"; else fail "config.yaml: version is not in the form the release check reads"; fi
+# The release writes the tag's number into the copy; nobody sets it here.
+if [ "$(grep -c '^version: ' "$APP_CONFIG")" = 1 ] && grep -q '^version: "dev"$' "$APP_CONFIG"; then pass "the app's version here is the placeholder"; else fail "config.yaml: version must be \"dev\" here, the release sets the real one in the copy"; fi
+if [ ! -e "$ROOT/platforms/homeassistant/CHANGELOG.md" ]; then pass "no hand-written change log: the release writes it"; else fail "platforms/homeassistant/CHANGELOG.md would be ignored, the release writes its own"; fi
 if grep -q '^image: ghcr.io/thecode/berthward$' "$APP_CONFIG"; then pass "the app pulls the published image"; else fail "config.yaml: image is not ghcr.io/thecode/berthward"; fi
 for f in DOCS.md README.md icon.png translations/en.yaml; do
   if [ -s "$ROOT/platforms/homeassistant/$f" ]; then pass "the app folder has $f"; else fail "the app folder lacks $f"; fi
@@ -1118,22 +1119,76 @@ echo "name: test" > "$STORE/repository.yaml"
 echo "gone here" > "$STORE/berthward/old-file.md"
 echo "old" > "$STORE/berthward/translations/xx.yaml"
 echo "another app" > "$STORE/other/config.yaml"
-STORE_OUT=$(bash "$STORE_COPY" "$STORE/berthward" 2>&1); STORE_RC=$?
-if [ "$STORE_RC" = 0 ] && [ "$STORE_OUT" = "$(sed -n 's/^version: *"\(.*\)"$/\1/p' "$APP_CONFIG")" ]; then pass "the copy prints the version it offers"; else fail "the copy failed or printed something else: $STORE_OUT"; fi
-for f in config.yaml DOCS.md README.md icon.png translations/en.yaml; do
+echo "## 1.2.3-beta.4" > "$TMP/changelog.md"
+if bash "$STORE_COPY" "$STORE/berthward" 1.2.3-beta.4 "$TMP/changelog.md" >/dev/null 2>&1; then pass "the copy runs"; else fail "the copy failed"; fi
+if [ "$(grep -c '^version: ' "$STORE/berthward/config.yaml")" = 1 ] && grep -q '^version: "1.2.3-beta.4"$' "$STORE/berthward/config.yaml"; then pass "the copy's version is the release's number"; else fail "the copy's config.yaml does not have the release's number"; fi
+if diff <(grep -v '^version: ' "$APP_CONFIG") <(grep -v '^version: ' "$STORE/berthward/config.yaml") >/dev/null; then pass "the rest of config.yaml is unchanged in the copy"; else fail "the copy changed more than the version in config.yaml"; fi
+if grep -q '^version: "dev"$' "$APP_CONFIG"; then pass "config.yaml here is left as it was"; else fail "the copy changed config.yaml here"; fi
+if cmp -s "$TMP/changelog.md" "$STORE/berthward/CHANGELOG.md"; then pass "the copy has the change log it was given"; else fail "the copy has no CHANGELOG.md"; fi
+for f in DOCS.md README.md icon.png translations/en.yaml; do
   if cmp -s "$ROOT/platforms/homeassistant/$f" "$STORE/berthward/$f"; then pass "the copy has $f, unchanged"; else fail "the copy lacks $f or changed it"; fi
 done
 if [ ! -e "$STORE/berthward/old-file.md" ] && [ ! -e "$STORE/berthward/translations/xx.yaml" ]; then pass "a file that is gone here is gone in the copy"; else fail "the copy kept a file that is not here any more"; fi
-if [ ! -e "$STORE/berthward/store-copy.sh" ]; then pass "the copy script itself stays behind"; else fail "store-copy.sh was copied to the app repository"; fi
+if [ -z "$(find "$STORE/berthward" -name '*.sh')" ]; then pass "the scripts stay behind"; else fail "a script was copied to the app repository"; fi
+bash "$STORE_COPY" "$STORE/berthward" 2.0.0 >/dev/null 2>&1
+if grep -q '^version: "2.0.0"$' "$STORE/berthward/config.yaml" && [ ! -e "$STORE/berthward/CHANGELOG.md" ]; then pass "without a change log the copy has none, also not the last one"; else fail "a copy without a change log kept the old one or failed"; fi
+for bad in dev v1.2.3 1.2 "1.2.3 x" '1.2.3"' ''; do
+  echo "keep" > "$STORE/berthward/marker"
+  if ! bash "$STORE_COPY" "$STORE/berthward" "$bad" >/dev/null 2>&1 && [ -f "$STORE/berthward/marker" ]; then pass "the copy refuses the version \"$bad\" and empties nothing"; else fail "the copy took the version \"$bad\""; fi
+done
+rm -f "$STORE/berthward/marker"
+if ! bash "$STORE_COPY" "$STORE/berthward" 2.0.1 "$TMP/no-such-changelog.md" >/dev/null 2>&1 && grep -q '^version: "2.0.0"$' "$STORE/berthward/config.yaml"; then pass "the copy refuses a change log that is not there"; else fail "the copy ran with a missing change log"; fi
 if [ "$(cat "$STORE/other/config.yaml")" = "another app" ] && [ -f "$STORE/repository.yaml" ]; then pass "the copy leaves the rest of the app repository alone"; else fail "the copy touched another app's folder"; fi
 mkdir -p "$TMP/not-a-store/berthward"; echo "keep" > "$TMP/not-a-store/berthward/file"
-if ! bash "$STORE_COPY" "$TMP/not-a-store/berthward" >/dev/null 2>&1 && [ -f "$TMP/not-a-store/berthward/file" ]; then pass "the copy refuses a folder that is not in an app repository, and empties nothing"; else fail "the copy emptied a folder outside an app repository"; fi
+if ! bash "$STORE_COPY" "$TMP/not-a-store/berthward" 1.2.3 >/dev/null 2>&1 && [ -f "$TMP/not-a-store/berthward/file" ]; then pass "the copy refuses a folder that is not in an app repository, and empties nothing"; else fail "the copy emptied a folder outside an app repository"; fi
 if ! bash "$STORE_COPY" >/dev/null 2>&1; then pass "the copy needs a folder to copy to"; else fail "the copy ran without a folder"; fi
 # The job that pushes the copy runs on a release only, and after the image.
 WORKFLOW="$ROOT/.github/workflows/docker-publish.yml"
 if [ -f "$WORKFLOW" ]; then
   if sed -n '/^  store:$/,$p' "$WORKFLOW" | sed -n '2,3p' | tr -d '\n' | grep -q "needs: build.*if: startsWith(github.ref, 'refs/tags/v')$"; then pass "the store job runs after the image is built, on a release tag only"; else fail "the store job may run before the image is pushed or without a release"; fi
+  # shellcheck disable=SC2016
+  if grep -q 'version=${TAG#v}$' "$WORKFLOW" && grep -q 'store-copy.sh store-repo/berthward "$version" "$RUNNER_TEMP/CHANGELOG.md"$' "$WORKFLOW"; then pass "the store job takes the version from the tag and hands over the change log"; else fail "the store job does not copy with the tag's version and a change log"; fi
 fi
+
+echo "Home Assistant: the change log from the release notes"
+HA_CHANGES="$ROOT/platforms/homeassistant/changelog.sh"
+cat > "$TMP/ha-releases.json" <<'EOF'
+[
+  {"tag_name": "v0.9.0", "draft": false, "published_at": "2026-01-01T00:00:00Z", "body": "## 🐛 Bug fixes\n\n- #1 - Before Home Assistant (@someone)\n"},
+  {"tag_name": "v1.0.0", "draft": false, "published_at": "2026-01-02T00:00:00Z",
+   "body": "## What's Changed\r\n\r\n## ✨ New features\r\n\r\n- #3 - The first one for Home Assistant (@someone)\r\n\r\n## 🧰 Maintenance\r\n\r\n- #2 - Tidy the workflow (@someone)\r\n"},
+  {"tag_name": "v1.0.1", "draft": false, "published_at": "2026-01-03T00:00:00Z", "body": "## 🧰 Maintenance\n\n- #4 - Tidy more (@someone)\n"},
+  {"tag_name": "v1.2.0", "draft": true, "published_at": null, "body": "## 🐛 Bug fixes\n\n- #9 - Not out yet (@someone)\n"},
+  {"tag_name": "v1.1.0", "draft": false, "published_at": "2026-01-04T00:00:00Z",
+   "body": "## 🚨 Breaking changes\n\n- #7 - The port moved (@someone)\n\n## ✨ New features\n\n- #6 - Tasks & alerts for <all> (beta) (@someone)\n\n## 📚 Documentation\n\n- #5 - Docs only (@someone)\n\n## ⬆️ Dependency updates\n\n- #8 - Bump node (@[dependabot[bot]](https://github.com/apps/dependabot))\n"}
+]
+EOF
+want='## 1.1.0
+
+- **Breaking:** The port moved
+- Tasks & alerts for <all> (beta)
+
+## 1.0.1
+
+- Maintenance only, nothing changes in use.
+
+## 1.0.0
+
+- The first one for Home Assistant
+
+The full history: https://github.com/thecode/berthward/releases'
+got=$(CHANGELOG_FIRST=1.0.0 bash "$HA_CHANGES" "$TMP/ha-releases.json" 1.1.0)
+if [ "$got" = "$want" ]; then pass "one entry per release since the first for Home Assistant, newest first, only what a user notices"; else fail "the change log is not as expected:"; printf '%s\n' "$got"; fi
+if ! echo "$got" | grep -qE 'Not out yet|Before Home Assistant|0\.9\.0|#[0-9]|@'; then pass "no draft, no release from before Home Assistant, no number or author"; else fail "the change log holds a line that should stay out"; fi
+got=$(CHANGELOG_FIRST=1.0.0 bash "$HA_CHANGES" "$TMP/ha-releases.json" v1.3.0 | sed -n '1,3p')
+want='## 1.3.0
+
+- The notes of this release are on the releases page.'
+if [ "$got" = "$want" ]; then pass "a release GitHub does not list still has an entry, on top"; else fail "no entry for a release that is not listed:"; printf '%s\n' "$got"; fi
+if [ "$(CHANGELOG_FIRST=1.0.0 bash "$HA_CHANGES" "$TMP/ha-releases.json" 1.1.0 2 | grep -c '^## ')" = 2 ] && ! CHANGELOG_FIRST=1.0.0 bash "$HA_CHANGES" "$TMP/ha-releases.json" 1.1.0 2 | grep -q '^## 1.0.0'; then pass "the change log is cut to its newest entries"; else fail "the limit on entries does not work"; fi
+if [ "$(CHANGELOG_FIRST=5.0.0 bash "$HA_CHANGES" "$TMP/ha-releases.json" 5.0.0 | grep -c '^## ')" = 1 ]; then pass "before the first release for Home Assistant is listed, only that release has an entry"; else fail "older releases got into the change log"; fi
+if CHANGELOG_FIRST=1.0.0 bash "$HA_CHANGES" "$TMP/ha-releases.json" 1.1.0 0 >/dev/null 2>&1; then fail "a limit of 0 was accepted"; else pass "a limit of 0 is refused"; fi
+if bash "$HA_CHANGES" "$TMP/no-such.json" 1.1.0 >/dev/null 2>&1; then fail "a missing list of releases was accepted"; else pass "a missing list of releases is refused"; fi
 
 echo "example tasks: Home Assistant"
 HA_EXAMPLES="$SHARE/platforms/homeassistant/task-examples"
