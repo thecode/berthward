@@ -15,8 +15,8 @@ schedule, and tells you on Discord when something needs attention.
 
 Berthward runs on **Unraid** and, as an early release, on **Home Assistant**
 (as an app, on Home Assistant OS and Supervised installs; see
-[Home Assistant](#home-assistant)). Releases for TrueNAS and plain Docker are
-planned. This page describes the Unraid release unless it says otherwise.
+[Home Assistant](#home-assistant)). This page describes the Unraid release
+unless it says otherwise.
 
 > ⚠️ **For experienced server owners only. This app can do serious damage if
 > you don't know what you're doing.** It gives an AI model root-equivalent
