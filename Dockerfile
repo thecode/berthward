@@ -36,7 +36,7 @@ FROM docker:29-cli@sha256:34507eb5069d8be82c95dd3b6987d4250fd5fee49b82e2509b7d7a
 # No Node.js in the runtime image: Claude Code runs natively. MCP servers that
 # are started through `npx` therefore do not work inside this container; Bun is
 # present for the Discord bridge.
-FROM debian:bookworm-slim@sha256:734a72b3d6142a71993b4bc580ca01d8ca687f77a2c422d96a961d3376b179bc AS runtime
+FROM debian:bookworm-slim@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e AS runtime
 
 COPY --from=build /claude /usr/local/bin/claude
 COPY --from=bun /usr/local/bin/bun /usr/local/bin/bun
