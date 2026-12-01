@@ -30,7 +30,7 @@ RUN npm install -g --allow-scripts=@anthropic-ai/claude-code "@anthropic-ai/clau
 # ── Docker CLI ───────────────────────────────────────────────────────────────
 # A stage of its own so that the image it comes from is pinned and updated
 # like the others. Only the client binary is copied out of it.
-FROM docker:29-cli@sha256:34507eb5069d8be82c95dd3b6987d4250fd5fee49b82e2509b7d7a7030740d6d AS dockercli
+FROM docker:29-cli@sha256:4e60c31615e83523afbb59773b25d055c0da9edcd5f80a4c6a6eebad49de1a25 AS dockercli
 
 # ── runtime ──────────────────────────────────────────────────────────────────
 # No Node.js in the runtime image: Claude Code runs natively. MCP servers that
