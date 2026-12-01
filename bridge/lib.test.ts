@@ -7,6 +7,7 @@ import {
   decideNotice,
   describeAddress,
   describeAgent,
+  changedLines,
   describeRequest,
   formatSize,
   isQuietAnswer,
@@ -18,6 +19,7 @@ import {
   parseRunRequest,
   parseSessionHours,
   parseStreamLine,
+  showRequest,
   parseTaskConfig,
   safeFileName,
   TASK_NAME,
@@ -89,7 +91,7 @@ describe('describeRequest', () => {
     expect(describeRequest('Bash', { command: 'docker restart plex' })).toContain('docker restart plex')
   })
   test('other tools show their input', () => {
-    expect(describeRequest('Write', { file_path: '/x', content: 'y' })).toContain('"content": "y"')
+    expect(describeRequest('WebSearch', { query: 'y' })).toContain('"query": "y"')
   })
   test('long input is cut', () => {
     const s = describeRequest('Bash', { command: 'a'.repeat(5000) })
@@ -347,4 +349,114 @@ test('parseRunRequest', () => {
   expect(() => parseRunRequest('t ' + 'a '.repeat(11))).toThrow('At most 10 arguments')
   expect(() => parseRunRequest('t ' + 'x'.repeat(101))).toThrow('at most 100 characters')
   expect(() => parseRunRequest('t café')).toThrow('plain letters')
+})
+
+describe('how a permission request is shown', () => {
+  const blocks = (s: string) => [...s.matchAll(/```([a-z]*)\n([\s\S]*?)\n```/g)].map(m => ({ lang: m[1], text: m[2] }))
+
+  test('a command without a here-document is one plain block', () => {
+    expect(blocks(describeRequest('Bash', { command: 'docker restart plex' }))).toEqual([{ lang: '', text: 'docker restart plex' }])
+  })
+
+  test('hactl set: the command, then its configuration coloured as YAML', () => {
+    const command = "hactl set automation new <<'EOF'\nalias: Lamp at 07:00\ntriggers:\n  - trigger: time\n    at: \"07:00:00\"\nEOF"
+    expect(blocks(describeRequest('Bash', { command }))).toEqual([
+      { lang: '', text: "hactl set automation new <<'EOF'" },
+      { lang: 'yaml', text: 'alias: Lamp at 07:00\ntriggers:\n  - trigger: time\n    at: "07:00:00"' },
+    ])
+  })
+
+  test('a JSON configuration is coloured as JSON; hactl diff is treated like set', () => {
+    expect(blocks(describeRequest('Bash', { command: 'hactl diff scene scene.movie <<EOF\n{"name": "Movie"}\nEOF' }))[1]).toEqual({ lang: 'json', text: '{"name": "Movie"}' })
+  })
+
+  test('hactl edit: old text in red, new text in green, the markers still there', () => {
+    const command = "hactl edit configuration.yaml <<'EOF'\n<<<<<<< OLD\n  purge_keep_days: 10\n=======\n  purge_keep_days: 30\n  commit_interval: 5\n>>>>>>> NEW\nEOF"
+    expect(blocks(describeRequest('Bash', { command }))).toEqual([
+      { lang: '', text: "hactl edit configuration.yaml <<'EOF'" },
+      { lang: 'diff', text: '<<<<<<< OLD\n-   purge_keep_days: 10\n=======\n+   purge_keep_days: 30\n+   commit_interval: 5\n>>>>>>> NEW' },
+    ])
+  })
+
+  test('a Python here-document is coloured as Python, and what follows it is shown too', () => {
+    const command = "host smartctl -j -a /dev/sdb | python3 - <<'PY'\nimport json, sys\nprint(json.load(sys.stdin)['model_name'])\nPY\necho done"
+    expect(blocks(describeRequest('Bash', { command }))).toEqual([
+      { lang: '', text: "host smartctl -j -a /dev/sdb | python3 - <<'PY'" },
+      { lang: 'python', text: "import json, sys\nprint(json.load(sys.stdin)['model_name'])" },
+      { lang: '', text: 'PY\necho done' },
+    ])
+  })
+
+  test('a here-document with nothing to colour stays in the one block', () => {
+    const command = 'cat > /workspace/note.txt <<EOF\nhello\nEOF'
+    expect(blocks(describeRequest('Bash', { command }))).toEqual([{ lang: '', text: command }])
+    // One that is never closed is shown as it is.
+    expect(blocks(describeRequest('Bash', { command: 'python3 - <<PY\nprint(1)' }))).toEqual([{ lang: '', text: 'python3 - <<PY\nprint(1)' }])
+  })
+
+  test('every character of the command is in what is shown, except a closing word at the very end', () => {
+    const command = "a=1\npython3 - <<'PY'\nx = 1\nPY\nhactl set script s <<EOF\nalias: S\nEOF\n"
+    const shown = blocks(describeRequest('Bash', { command }))
+    expect(shown.map(b => b.text).join('\n')).toBe("a=1\npython3 - <<'PY'\nx = 1\nPY\nhactl set script s <<EOF\nalias: S")
+    expect(shown.map(b => b.lang)).toEqual(['', 'python', '', 'yaml'])
+  })
+
+  test('an edit is shown as a diff under the file it changes', () => {
+    const s = describeRequest('Edit', { file_path: '/workspace/tasks/disk/check.sh', old_string: 'limit=80\necho a', new_string: 'limit=90\necho a' })
+    expect(blocks(s)).toEqual([
+      { lang: '', text: '/workspace/tasks/disk/check.sh' },
+      { lang: 'diff', text: '- limit=80\n- echo a\n+ limit=90\n+ echo a' },
+    ])
+    expect(describeRequest('Edit', { file_path: '/x', old_string: 'a', new_string: 'b', replace_all: true })).toContain('/x  (every occurrence)')
+  })
+
+  test('several edits of one file are a diff each', () => {
+    const s = describeRequest('MultiEdit', { file_path: '/x.py', edits: [{ old_string: 'a', new_string: 'b' }, { old_string: 'c', new_string: 'd' }] })
+    expect(blocks(s)).toEqual([
+      { lang: '', text: '/x.py  (2 edits)' },
+      { lang: 'diff', text: '- a\n+ b' },
+      { lang: 'diff', text: '- c\n+ d' },
+    ])
+  })
+
+  test('a new file is shown in its own language', () => {
+    expect(blocks(describeRequest('Write', { file_path: '/workspace/tasks/t/check.py', content: 'print(1)' }))).toEqual([
+      { lang: '', text: '/workspace/tasks/t/check.py' },
+      { lang: 'python', text: 'print(1)' },
+    ])
+    expect(blocks(describeRequest('Write', { file_path: '/workspace/tasks/t/task.json', content: '{}' }))[1].lang).toBe('json')
+    expect(blocks(describeRequest('Write', { file_path: '/workspace/notes', content: 'x' }))[1].lang).toBe('')
+  })
+
+  test('anything else is shown as its input, as before', () => {
+    expect(describeRequest('Read', { file_path: '/etc/hosts' })).toContain('/etc/hosts')
+    expect(describeRequest('WebFetch', { url: 'https://example.com', prompt: 'p' })).toContain('"url": "https://example.com"')
+  })
+
+  test('a long request is cut inside its block, and says so once', () => {
+    const shown = showRequest('Bash', { command: "hactl set automation new <<'EOF'\n" + 'a: 1\n'.repeat(600) + 'EOF' })
+    expect(shown.cut).toBe(true)
+    expect(shown.text.length).toBeLessThan(1700)
+    expect(shown.text.match(/cut: the complete text is in the attached file/g)?.length).toBe(1)
+    expect(shown.text.match(/```/g)!.length % 2).toBe(0)
+    expect(showRequest('Bash', { command: 'ls' }).cut).toBe(false)
+  })
+
+  test('a diff that only fits because of its markers is still called cut when it is', () => {
+    // 1490 characters of old text fit; with "- " in front of 300 lines they do not.
+    const shown = showRequest('Edit', { file_path: '/x', old_string: 'abc\n'.repeat(300), new_string: 'z' })
+    expect(shown.cut).toBe(true)
+  })
+
+  test('a code fence inside any block cannot end it', () => {
+    const s = describeRequest('Edit', { file_path: '/x.md', old_string: '```\ncode\n```', new_string: 'none' })
+    expect(s.match(/```/g)!.length).toBe(4)
+  })
+
+  test('what changed between two texts, with a little of what did not', () => {
+    const before = 'a\nb\nc\nd\ne\nf\ng\nh'
+    const after = 'a\nb\nc\nD\ne\nf\ng\nh\ni'
+    expect(changedLines(before, after, 1)).toBe('…\n  c\n- d\n+ D\n  e\n…\n  h\n+ i')
+    expect(changedLines('same', 'same')).toBe('…')
+  })
 })

@@ -13,6 +13,10 @@ minute later the bot shows you the task's settings and its script or prompt
 with **Approve** and **Reject** buttons. A long script is cut in the message
 and attached in full. Nothing runs before you approve.
 
+When a task you approved is changed, the request shows what changed, as a
+diff (`-` as you approved it, `+` as it is now), and the complete file is
+attached. A Python part inside a script is coloured as Python.
+
 ## Two kinds
 
 **Script task.** A shell script decides. This is the right kind for anything

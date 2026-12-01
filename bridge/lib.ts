@@ -96,14 +96,195 @@ export function requestBody(toolName: string, input: unknown): string {
   return JSON.stringify(input, null, 2) ?? ''
 }
 
+/** One code block of a request or of a task: its text, and the language Discord colours it in ('' for none). */
+export interface Segment {
+  lang: string
+  text: string
+}
+
+/** The start of a here-document on a line: `<<EOF`, `<<'EOF'`, `<<-"EOF"`. */
+const HEREDOC = /<<-?\s*(['"]?)([A-Za-z_][A-Za-z0-9_]*)\1/
+
+/** The language of a file, by the end of its name. */
+export function languageOf(path: string): string {
+  const ext = /\.([A-Za-z0-9]+)$/.exec(path)?.[1]?.toLowerCase() ?? ''
+  return ({ py: 'python', sh: 'bash', bash: 'bash', yaml: 'yaml', yml: 'yaml', json: 'json', md: 'md', ts: 'ts', js: 'js', xml: 'xml', toml: 'toml', ini: 'ini', conf: 'ini', cfg: 'ini' } as Record<string, string>)[ext] ?? ''
+}
+
+/** Lines of text with "- " or "+ " in front, the way a `diff` block colours them. */
+const marked = (sign: '-' | '+', text: string): string => text.split('\n').map(line => `${sign} ${line}`).join('\n')
+
+/**
+ * The blocks of old and new text that `hactl edit` takes, as a diff: old lines
+ * with "-", new lines with "+". The marker lines stay, so that nothing of the
+ * command is missing from what is shown.
+ */
+function editBlocksAsDiff(body: string): string {
+  let part: 'out' | 'old' | 'new' = 'out'
+  return body
+    .split('\n')
+    .map(line => {
+      if (part === 'out' && line === '<<<<<<< OLD') {
+        part = 'old'
+        return line
+      }
+      if (part === 'old' && line === '=======') {
+        part = 'new'
+        return line
+      }
+      if (part === 'new' && line === '>>>>>>> NEW') {
+        part = 'out'
+        return line
+      }
+      return part === 'old' ? `- ${line}` : part === 'new' ? `+ ${line}` : line
+    })
+    .join('\n')
+}
+
+/** What a here-document holds, judged by the command that reads it. */
+function heredocLanguage(commandLine: string, body: string): { lang: string; text: string } {
+  if (/\bhactl\s+edit\b/.test(commandLine)) return { lang: 'diff', text: editBlocksAsDiff(body) }
+  if (/\bhactl\s+(set|diff)\b/.test(commandLine)) return { lang: body.trimStart().startsWith('{') ? 'json' : 'yaml', text: body }
+  if (/\bpython[0-9.]*\b/.test(commandLine)) return { lang: 'python', text: body }
+  if (/\b(bun|node)\b/.test(commandLine)) return { lang: 'js', text: body }
+  if (/\b(ba|z|da)?sh\b/.test(commandLine)) return { lang: 'bash', text: body }
+  return { lang: '', text: body }
+}
+
+/**
+ * A shell command or a script as code blocks: every here-document whose
+ * content has a language of its own gets a block of its own. With
+ * `dropLoneEnd`, a here-document's closing word is left out when nothing
+ * follows it (a command is easier to read without a block that says "EOF").
+ */
+export function shellSegments(text: string, shellLang: string, dropLoneEnd: boolean): Segment[] {
+  const out: Segment[] = []
+  // The line break at the end of a file would show as an empty last line.
+  const lines = text.replace(/\n+$/, '').split('\n')
+  let pending: string[] = []
+  const flush = () => {
+    if (pending.length && pending.some(l => l.trim() !== '')) out.push({ lang: shellLang, text: pending.join('\n') })
+    pending = []
+  }
+  for (let i = 0; i < lines.length; i++) {
+    const start = HEREDOC.exec(lines[i])
+    const end = start ? lines.indexOf(start[2], i + 1) : -1
+    if (!start || end < 0) {
+      pending.push(lines[i])
+      continue
+    }
+    const body = lines.slice(i + 1, end).join('\n')
+    const shown = heredocLanguage(lines[i], body)
+    if (shown.lang === '' || shown.lang === shellLang) {
+      // Nothing to colour differently: it stays in the block it is in.
+      pending.push(...lines.slice(i, end + 1))
+    } else {
+      pending.push(lines[i])
+      flush()
+      out.push(shown)
+      const last = lines.slice(end + 1).every(l => l.trim() === '')
+      if (!(dropLoneEnd && last)) pending.push(lines[end])
+    }
+    i = end
+  }
+  flush()
+  return out.length ? out : [{ lang: shellLang, text: lines.join('\n') }]
+}
+
+/** What Claude asks permission for, as code blocks. */
+export function requestSegments(toolName: string, input: unknown): Segment[] {
+  const i = (input ?? {}) as Record<string, any>
+  if (toolName === 'Bash' && typeof i.command === 'string') return shellSegments(i.command, '', true)
+  if (typeof i.file_path === 'string') {
+    if (toolName === 'Edit' && typeof i.old_string === 'string' && typeof i.new_string === 'string') {
+      return [
+        { lang: '', text: i.file_path + (i.replace_all ? '  (every occurrence)' : '') },
+        { lang: 'diff', text: [i.old_string === '' ? '' : marked('-', i.old_string), marked('+', i.new_string)].filter(Boolean).join('\n') },
+      ]
+    }
+    if (toolName === 'MultiEdit' && Array.isArray(i.edits) && i.edits.every((e: any) => typeof e?.old_string === 'string' && typeof e?.new_string === 'string')) {
+      return [
+        { lang: '', text: `${i.file_path}  (${i.edits.length} ${i.edits.length === 1 ? 'edit' : 'edits'})` },
+        ...i.edits.map((e: any) => ({ lang: 'diff', text: [marked('-', e.old_string), marked('+', e.new_string)].join('\n') + (e.replace_all ? '\n(every occurrence)' : '') })),
+      ]
+    }
+    if (toolName === 'Write' && typeof i.content === 'string' && Object.keys(i).length === 2) {
+      return [
+        { lang: '', text: i.file_path },
+        { lang: languageOf(i.file_path), text: i.content },
+      ]
+    }
+  }
+  return [{ lang: '', text: requestBody(toolName, input) }]
+}
+
+/**
+ * Code blocks as one message text, not longer than `max` characters of
+ * content. `cut` says whether something was left out.
+ */
+export function renderSegments(segments: Segment[], max: number, cutNote: string): { text: string; cut: boolean } {
+  const blocks: string[] = []
+  let left = max
+  let cut = false
+  for (const s of segments) {
+    if (left <= 0) {
+      cut = true
+      break
+    }
+    let text = s.text
+    if (text.length > left) {
+      text = text.slice(0, left) + `\n… ${cutNote}`
+      cut = true
+    }
+    left -= s.text.length
+    // A ``` inside the text would end the code block early.
+    blocks.push('```' + s.lang + '\n' + text.replace(/```/g, '`\u200b``') + '\n```')
+  }
+  if (cut && !blocks[blocks.length - 1]?.includes(cutNote)) blocks.push(`… ${cutNote}`)
+  return { text: blocks.join('\n'), cut }
+}
+
+/** What to show the user when Claude asks for permission, and whether it had to be cut. */
+export function showRequest(toolName: string, input: unknown, max = REQUEST_SHOWN): { text: string; cut: boolean } {
+  // Allow approves the whole request, so the user must be able to read all of it.
+  const shown = renderSegments(requestSegments(toolName, input), max, '(cut: the complete text is in the attached file)')
+  return { text: `🔐 **Permission needed: ${toolName}**\n${shown.text}`, cut: shown.cut }
+}
+
 /** What to show the user when Claude asks for permission. */
 export function describeRequest(toolName: string, input: unknown, max = REQUEST_SHOWN): string {
-  let body = requestBody(toolName, input)
-  // Allow approves the whole request, so the user must be able to read all of it.
-  if (body.length > max) body = body.slice(0, max) + '\n… (cut: the complete text is in the attached file)'
-  // A ``` inside the body would end the code block early.
-  body = body.replace(/```/g, '`\u200b``')
-  return `🔐 **Permission needed: ${toolName}**\n\`\`\`\n${body}\n\`\`\``
+  return showRequest(toolName, input, max).text
+}
+
+/**
+ * What changed between two texts, as the lines of a `diff` block: changed
+ * lines with "-" and "+", `context` unchanged lines around them, and "…"
+ * where unchanged lines are left out.
+ */
+export function changedLines(before: string, after: string, context = 2): string {
+  const a = before.split('\n')
+  const b = after.split('\n')
+  const lcs: number[][] = Array.from({ length: a.length + 1 }, () => new Array(b.length + 1).fill(0))
+  for (let i = a.length - 1; i >= 0; i--) for (let j = b.length - 1; j >= 0; j--) lcs[i][j] = a[i] === b[j] ? lcs[i + 1][j + 1] + 1 : Math.max(lcs[i + 1][j], lcs[i][j + 1])
+  const all: Array<{ sign: ' ' | '-' | '+'; line: string }> = []
+  let i = 0
+  let j = 0
+  while (i < a.length && j < b.length) {
+    if (a[i] === b[j]) {
+      all.push({ sign: ' ', line: a[i++] })
+      j++
+    } else if (lcs[i + 1][j] >= lcs[i][j + 1]) all.push({ sign: '-', line: a[i++] })
+    else all.push({ sign: '+', line: b[j++] })
+  }
+  while (i < a.length) all.push({ sign: '-', line: a[i++] })
+  while (j < b.length) all.push({ sign: '+', line: b[j++] })
+  const keep = all.map((_, n) => all.slice(Math.max(0, n - context), n + context + 1).some(x => x.sign !== ' '))
+  const out: string[] = []
+  all.forEach((x, n) => {
+    if (keep[n]) out.push(`${x.sign} ${x.line}`)
+    else if (n === 0 || keep[n - 1]) out.push('…')
+  })
+  return out.join('\n')
 }
 
 export interface StreamEvent {

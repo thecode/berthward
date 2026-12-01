@@ -13,12 +13,13 @@ afterEach(() => {
   for (const d of cleanup.splice(0)) rmSync(d, { recursive: true, force: true })
 })
 
-function setup() {
+function setup(stateBefore?: object) {
   const dir = mkdtempSync(join(tmpdir(), 'tasks-test-'))
   cleanup.push(dir)
   const tasksDir = join(dir, 'tasks')
   const stateFile = join(dir, 'tasks.json')
   mkdirSync(tasksDir)
+  if (stateBefore) writeFileSync(stateFile, JSON.stringify(stateBefore))
   const posts: Array<{ text: string; extra?: any }> = []
   const env = { reachable: true, attempts: 0 }
   const tasks = new Tasks({
@@ -493,5 +494,85 @@ describe('what a prompt task is told', () => {
     } finally {
       if (before !== undefined) process.env.BERTHWARD_PLATFORM_SERVER = before
     }
+  })
+})
+
+describe('how a task is shown for approval', () => {
+  const blocks = (s: string) => [...s.matchAll(/```([a-z]*)\n([\s\S]*?)\n```/g)].map(m => ({ lang: m[1], text: m[2] }))
+  async function approved(script: string) {
+    const t = setup()
+    t.write('disk', '0 * * * *', { script })
+    t.tasks.tick(TEN)
+    await t.until(() => t.posts.length === 1)
+    t.approve()
+    return t
+  }
+  const WITH_PYTHON = `#!/bin/bash
+host smartctl -j --scan | python3 - <<'PY'
+import json, sys
+print(len(json.load(sys.stdin)["devices"]))
+PY
+echo done
+`
+
+  test('a Python part of a script is coloured as Python, the rest as shell, and nothing is left out', async () => {
+    const t = setup()
+    t.write('disk', '0 * * * *', { script: WITH_PYTHON })
+    t.tasks.tick(TEN)
+    await t.until(() => t.posts.length === 1)
+    const shown = blocks(t.posts[0].text)
+    expect(shown.map(b => b.lang)).toEqual(['bash', 'python', 'bash'])
+    expect(shown[1].text).toBe('import json, sys\nprint(len(json.load(sys.stdin)["devices"]))')
+    // The closing word of the here-document stays: this is a file, shown whole.
+    expect(shown.map(b => b.text).join('\n') + '\n').toBe(WITH_PYTHON)
+    expect(t.posts[0].extra.files).toEqual([])
+  })
+
+  test('a prompt task is shown as Markdown', async () => {
+    const t = setup()
+    const d = join(t.tasksDir, 'digest')
+    mkdirSync(d)
+    writeFileSync(join(d, 'prompt.md'), 'Write a **short** status.')
+    writeFileSync(join(d, 'task.json'), JSON.stringify({ kind: 'prompt', schedule: '0 8 * * *' }))
+    t.tasks.tick(TEN)
+    await t.until(() => t.posts.length === 1)
+    expect(blocks(t.posts[0].text)).toEqual([{ lang: 'md', text: 'Write a **short** status.' }])
+  })
+
+  test('a changed task is shown as what changed, with the whole file attached', async () => {
+    const t = await approved('limit=80\necho one\necho two\necho three\necho four\n')
+    const changed = 'limit=90\necho one\necho two\necho three\necho four\n'
+    t.write('disk', '0 * * * *', { script: changed })
+    t.tasks.tick(ELEVEN)
+    await t.until(() => t.posts.some(p => p.text.includes('was changed')))
+    const ask = t.posts.find(p => p.text.includes('was changed'))!
+    expect(ask.text).toContain('What changed in `check.sh` (`-` as you approved it, `+` as it is now). The complete file is attached.')
+    expect(blocks(ask.text)).toEqual([{ lang: 'diff', text: '- limit=80\n+ limit=90\n  echo one\n  echo two\n…' }])
+    expect(ask.extra.files.length).toBe(1)
+    expect(ask.extra.files[0].name).toBe('check.sh')
+    expect(ask.extra.files[0].attachment.toString('utf8')).toBe(changed)
+  })
+
+  test('when only the settings changed, the request says so and shows what they were', async () => {
+    const t = await approved('echo fine\n')
+    t.write('disk', '*/5 * * * *', { script: 'echo fine\n' })
+    t.tasks.tick(ELEVEN)
+    await t.until(() => t.posts.some(p => p.text.includes('was changed')))
+    const ask = t.posts.find(p => p.text.includes('was changed'))!
+    expect(ask.text).toContain('`check.sh` is as you approved it; only the settings changed.')
+    expect(ask.text).toContain('"schedule":"*/5 * * * *"')
+    expect(ask.text).toContain('(was `{"kind":"script","schedule":"0 * * * *"')
+    expect(blocks(ask.text)).toEqual([{ lang: 'bash', text: 'echo fine' }])
+  })
+
+  test('a task approved before this was remembered is shown whole when it changes', async () => {
+    // What an older version of the bridge left: the approval, without the files.
+    const t = setup({ approved: { disk: 'the-hash-of-what-was-approved-then' }, asked: {}, runs: {} })
+    t.write('disk', '0 * * * *', { script: 'echo new\n' })
+    t.tasks.tick(TEN)
+    await t.until(() => t.posts.length === 1)
+    expect(t.posts[0].text).toContain('was changed')
+    expect(t.posts[0].text).not.toContain('What changed')
+    expect(blocks(t.posts[0].text)).toEqual([{ lang: 'bash', text: 'echo new' }])
   })
 })

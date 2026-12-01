@@ -120,6 +120,12 @@ approval, the bot posts the exact command or file with **Allow** and **Deny**
 buttons. Only the allowed users can press them. No answer within ten minutes
 counts as a deny. Read the request: it is the main safety control.
 
+To make it easier to read, the request is coloured by what it holds. A change
+to a file is shown as a diff, the old lines in red with `-` and the new ones
+in green with `+`. Text that a command is given, such as a Python snippet or a
+configuration, is shown in a block of its own in its own language. A request
+that is too long for one message is cut and attached in full.
+
 **Conversations.** The bot keeps one conversation per channel until you send
 `/new`. That conversation is separate from the one in the terminal, the web
 terminal and the Claude app; files under `/workspace` are shared by both. A
