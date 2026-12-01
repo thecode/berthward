@@ -50,8 +50,9 @@ hactl app restart core_mosquitto   # also start, stop
   configuration first and refuses when it is not valid.
 - **Restart.** Always `hactl check restart` first. It lists what is active
   (a moving cover, a running script, a timer) and prints the command to use;
-  that command carries the list, so the owner sees it when approving. Tell
-  the owner what is active before you ask. `hactl restart` refuses if the
+  that command carries the list, so the owner sees it when approving. When
+  something is active, send the owner a message that says so in plain words
+  before the restart command: the command alone is not the telling. `hactl restart` refuses if the
   list is no longer true, saves the Core log (a restart clears it) and the
   list of unavailable entities under `ha-restarts/` in your folder, waits
   for Core, and reports only what became unavailable. Some integrations

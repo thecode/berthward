@@ -256,7 +256,9 @@ export async function checkRestart(api: Api): Promise<number> {
   console.log(config.result === 'valid' ? 'The configuration is valid.' : `The configuration is NOT valid, so a restart would be refused:\n${clean(String(config.errors ?? config.result))}`)
   if (active.length) {
     console.log(`Active now, and interrupted by a restart:\n${active.map(a => `  ${cell(a)}`).join('\n')}`)
-    console.log('Tell the owner what is active. If they still want the restart, the command carries the list, so the approval shows it:')
+    console.log('First, before any restart command: send the owner a message of its own that names what is active and says the restart will interrupt it.')
+    console.log('The approval shows the list too, but inside a command; the owner should read it in plain words first.')
+    console.log('Only then, if the restart is still wanted, use this command. It carries the list, and it is refused if the list is no longer true:')
   } else {
     console.log('Nothing is active that a restart would interrupt (covers, valves, locks, timers, scripts, running automations, vacuums, mowers, alarms, updates).')
     console.log('To restart:')
