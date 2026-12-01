@@ -142,7 +142,7 @@ It needs Home Assistant OS or a Supervised install (apps are not available
 on Container or Core installs).
 
 1. Add the app repository to the app store:
-   [add it with one click](ADD-REPOSITORY-LINK), or open **Settings → Apps →
+   [add it with one click](https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2Fthecode%2Fhome-assistant-apps), or open **Settings → Apps →
    App store → ⋮ → Repositories** and add
    `https://github.com/thecode/home-assistant-apps`.
 2. Install **Berthward**, fill in the Discord values on its
