@@ -141,8 +141,9 @@ panel in the sidebar.
 It needs Home Assistant OS or a Supervised install (apps are not available
 on Container or Core installs).
 
-1. Add this repository to the app store: **Settings → Apps → App store → ⋮ →
-   Repositories**, and add `https://github.com/thecode/berthward`.
+1. Add the app repository to the app store: **Settings → Apps → App store →
+   ⋮ → Repositories**, and add
+   `https://github.com/thecode/home-assistant-apps`.
 2. Install **Berthward**, fill in the Discord values on its
    **Configuration** tab ([docs/discord.md](docs/discord.md)) and start it.
 3. Send `/login` to your bot.
@@ -493,7 +494,6 @@ Where things are in this repository:
 | `bridge/` | The Discord bridge and the web terminal (Bun), with their tests |
 | `ha/` | `hactl`, the helper that looks at Home Assistant (Bun), with its tests and a stand-in Home Assistant |
 | `platforms/` | Packaging per platform: the Unraid template and the Home Assistant app |
-| `repository.yaml` | What makes this repository an app repository for Home Assistant |
 | `tests/` | Tests for the scanner, the guard, the helpers and the settings merge |
 | `docs/` | The guides |
 

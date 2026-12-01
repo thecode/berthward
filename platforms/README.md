@@ -29,23 +29,28 @@ variables and paths used everywhere else.
 
 ## Home Assistant: how the app reaches a user
 
-`repository.yaml` at the top of this repository makes it an app repository:
-a user adds `https://github.com/thecode/berthward` to the app store, and the
-Supervisor finds the app by its `config.yaml` in `platforms/homeassistant/`.
-The documentation tab shows `DOCS.md` from the same folder.
+Home Assistant does not read this repository. A user adds the app repository
+`https://github.com/thecode/home-assistant-apps` to the app store, and the
+Supervisor finds the app there, in a folder `berthward` that is a copy of
+`platforms/homeassistant/`: `config.yaml`, `DOCS.md`, `README.md`, the icon
+and the translations. This folder is where they are edited.
 
-The Supervisor does not build the app. It pulls `ghcr.io/thecode/berthward`
-with `version` from `config.yaml` as the tag, so that image has to exist:
+The app is not offered from this repository itself, for two reasons. An
+installed app is known by the address of the repository it came from, so the
+address has to stay the same for good, and one that can hold other apps is
+the better one to keep. And the Supervisor does not build the app: it pulls
+`ghcr.io/thecode/berthward` with `version` from `config.yaml` as the tag, so
+a version may only be offered once its image exists. That gives the rules for
+a release:
 
 - **A release sets `version` to its own number**, in the commit that is
   tagged. The publish workflow refuses a tag whose number is not the one in
   `config.yaml`.
-- The Supervisor reads `main`. Between the merge that raises `version` and
-  the end of the tag's build, the store offers a version whose image is not
-  there yet, and an install or update fails with "image not found". Tag right
-  after the merge.
-- Users are offered the update when `version` on `main` changes, so do not
-  raise it without releasing.
+- **The folder is copied to the app repository after the image is
+  published**, not before. Users are offered the update when `version`
+  changes there.
+- Do not add a `repository.yaml` here: the same app from two addresses is
+  two apps to Home Assistant.
 
 To try a build that is not released, copy the repository into a test
 instance's local apps folder with `platforms/homeassistant/config.yaml` moved

@@ -1095,11 +1095,13 @@ for example in pool-health disk-health; do
 done
 
 # ── Template change log from the release notes ───────────────────────────────
-echo "Home Assistant app repository"
-REPO_YAML="$ROOT/repository.yaml"
+echo "Home Assistant app folder"
 APP_CONFIG="$ROOT/platforms/homeassistant/config.yaml"
-if grep -q '^name: ' "$REPO_YAML" && grep -q '^url: https://github.com/thecode/berthward$' "$REPO_YAML"; then pass "repository.yaml names the repository"; else fail "repository.yaml is missing or incomplete"; fi
-# The Supervisor takes every config.yaml in the repository for an app.
+# The app is offered from thecode/home-assistant-apps. The same app from this
+# repository as well would be a second app to Home Assistant.
+if [ ! -e "$ROOT/repository.yaml" ] && [ ! -e "$ROOT/repository.yml" ] && [ ! -e "$ROOT/repository.json" ]; then pass "this repository is not an app repository itself"; else fail "repository.yaml: the app is offered from thecode/home-assistant-apps, not from here"; fi
+if grep -q 'https://github.com/thecode/home-assistant-apps' "$ROOT/README.md"; then pass "the README names the app repository"; else fail "README.md does not name thecode/home-assistant-apps"; fi
+# One app folder is copied there, so there is one config.yaml to copy.
 if [ "$(find "$ROOT" \( -name node_modules -o -name .git \) -prune -o -type f \( -name 'config.yaml' -o -name 'config.yml' -o -name 'config.json' \) -print | wc -l)" = 1 ]; then pass "one config.yaml in the repository: one app"; else fail "the repository has more or fewer than one config.yaml"; fi
 # The publish workflow compares this line with the tag, in this form.
 if grep -qE '^version: "[0-9]+\.[0-9]+\.[0-9]+(-[a-z]+\.[0-9]+)?"$' "$APP_CONFIG"; then pass "the app's version is a release number in quotes"; else fail "config.yaml: version is not in the form the release check reads"; fi
