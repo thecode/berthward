@@ -1,0 +1,5 @@
+# Makes this repository an app repository for Home Assistant. The app itself
+# is in platforms/homeassistant/.
+name: Berthward
+url: https://github.com/thecode/berthward
+maintainer: thecode

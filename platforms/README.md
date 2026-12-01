@@ -27,20 +27,30 @@ A profile may also have a `start.sh`, which the start script runs first: it
 turns the platform's own way of handing over settings and storage into the
 variables and paths used everywhere else.
 
-## Home Assistant: an early release
+## Home Assistant: how the app reaches a user
 
-The app folder is not offered to anyone yet: this repository has no
-`repository.yaml`, so it cannot be added to Home Assistant as an app
-repository. That file comes with the release that is ready for users.
+`repository.yaml` at the top of this repository makes it an app repository:
+a user adds `https://github.com/thecode/berthward` to the app store, and the
+Supervisor finds the app by its `config.yaml` in `platforms/homeassistant/`.
+The documentation tab shows `DOCS.md` from the same folder.
 
-The Supervisor pulls `ghcr.io/thecode/berthward` with `version` from
-`config.yaml` as the tag. A release must set `version` to its own number,
-after the image is pushed.
+The Supervisor does not build the app. It pulls `ghcr.io/thecode/berthward`
+with `version` from `config.yaml` as the tag, so that image has to exist:
 
-To try the app on a test instance, copy the repository into the instance's
-local apps folder with `platforms/homeassistant/config.yaml` moved to its top
-and the `image` line removed; the Supervisor then builds the image from the
-`Dockerfile`.
+- **A release sets `version` to its own number**, in the commit that is
+  tagged. The publish workflow refuses a tag whose number is not the one in
+  `config.yaml`.
+- The Supervisor reads `main`. Between the merge that raises `version` and
+  the end of the tag's build, the store offers a version whose image is not
+  there yet, and an install or update fails with "image not found". Tag right
+  after the merge.
+- Users are offered the update when `version` on `main` changes, so do not
+  raise it without releasing.
+
+To try a build that is not released, copy the repository into a test
+instance's local apps folder with `platforms/homeassistant/config.yaml` moved
+to its top and the `image` line removed; the Supervisor then builds the image
+from the `Dockerfile`.
 
 ## Unraid: where Community Applications reads the template
 

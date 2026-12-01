@@ -63,12 +63,35 @@ running script, and the request you approve lists it. The restart saves the
 log and the list of unavailable entities first (in `ha-restarts` in the
 config folder) and afterwards reports only what became unavailable.
 
-## Monitoring tasks cannot change anything
+## Monitoring tasks
+
+A task is a check on a schedule that reports to Discord: a script, or a
+question Claude answers. Ask for one in words ("tell me when the garage door
+is open for more than an hour") and approve what Claude wrote. Nothing runs
+before you approve it, and a changed task waits for a new approval. The
+[tasks guide](https://github.com/thecode/berthward/blob/main/docs/tasks.md)
+has the details.
+
+A new install starts with three examples, waiting for your approval on
+Discord. Approve the ones you want and reject the others:
+
+- **system-health** (every 15 minutes): Home Assistant not running or not
+  healthy, a full disk, Supervisor issues, repairs waiting, a backup older
+  than 7 days.
+- **battery-levels** (hourly): battery sensors below 20%.
+- **daily-digest** (08:00): a short morning status, written by Claude. Each
+  run uses your Claude plan.
+
+`/run system-health --report` and `/run battery-levels --report` show
+everything a check looked at.
 
 A scheduled task that asks Claude a question runs with nobody to approve, so
-it can read Home Assistant and never change it.
+it can read Home Assistant and never change it. A script task runs the
+script you approved, as it is.
 
 ## Set up
+
+Apps need Home Assistant OS or a Supervised install.
 
 1. Create a Discord bot and note its token and your own user ID. The steps
    are in the [Discord guide](https://github.com/thecode/berthward/blob/main/docs/discord.md).

@@ -25,10 +25,23 @@ jobs:
       - name: shellcheck
         run: |
           cd rootfs/usr/local
-          shellcheck -s bash bin/* share/berthward/bashrc share/berthward/platforms/unraid/scan.sh share/berthward/platforms/homeassistant/scan.sh share/berthward/platforms/homeassistant/start.sh share/berthward/platforms/unraid/task-examples/pool-health/check.sh share/berthward/platforms/unraid/task-examples/disk-health/check.sh ../../../tests/run.sh ../../../platforms/unraid/template-changes.sh
+          shellcheck -s bash bin/* share/berthward/bashrc share/berthward/platforms/unraid/scan.sh share/berthward/platforms/homeassistant/scan.sh share/berthward/platforms/homeassistant/start.sh share/berthward/platforms/unraid/task-examples/pool-health/check.sh share/berthward/platforms/unraid/task-examples/disk-health/check.sh share/berthward/platforms/homeassistant/task-examples/system-health/check.sh share/berthward/platforms/homeassistant/task-examples/battery-levels/check.sh ../../../tests/run.sh ../../../platforms/unraid/template-changes.sh
 
       - name: Scanner and guard tests
         run: bash tests/run.sh
+
+      # Home Assistant pulls the image by the version in the app's
+      # config.yaml, so a release must carry its own number there.
+      - name: The Home Assistant app names this release
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          version=$(sed -n 's/^version: *"\(.*\)"$/\1/p' platforms/homeassistant/config.yaml)
+          if [ "v$version" != "$TAG" ]; then
+            echo "::error::platforms/homeassistant/config.yaml says version $version, but this is $TAG. Set version to ${TAG#v} in the commit that is tagged."
+            exit 1
+          fi
 
   build:
     needs: test

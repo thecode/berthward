@@ -1095,6 +1095,138 @@ for example in pool-health disk-health; do
 done
 
 # ── Template change log from the release notes ───────────────────────────────
+echo "Home Assistant app repository"
+REPO_YAML="$ROOT/repository.yaml"
+APP_CONFIG="$ROOT/platforms/homeassistant/config.yaml"
+if grep -q '^name: ' "$REPO_YAML" && grep -q '^url: https://github.com/thecode/berthward$' "$REPO_YAML"; then pass "repository.yaml names the repository"; else fail "repository.yaml is missing or incomplete"; fi
+# The Supervisor takes every config.yaml in the repository for an app.
+if [ "$(find "$ROOT" \( -name node_modules -o -name .git \) -prune -o -type f \( -name 'config.yaml' -o -name 'config.yml' -o -name 'config.json' \) -print | wc -l)" = 1 ]; then pass "one config.yaml in the repository: one app"; else fail "the repository has more or fewer than one config.yaml"; fi
+# The publish workflow compares this line with the tag, in this form.
+if grep -qE '^version: "[0-9]+\.[0-9]+\.[0-9]+(-[a-z]+\.[0-9]+)?"$' "$APP_CONFIG"; then pass "the app's version is a release number in quotes"; else fail "config.yaml: version is not in the form the release check reads"; fi
+if grep -q '^image: ghcr.io/thecode/berthward$' "$APP_CONFIG"; then pass "the app pulls the published image"; else fail "config.yaml: image is not ghcr.io/thecode/berthward"; fi
+for f in DOCS.md README.md icon.png translations/en.yaml; do
+  if [ -s "$ROOT/platforms/homeassistant/$f" ]; then pass "the app folder has $f"; else fail "the app folder lacks $f"; fi
+done
+
+echo "example tasks: Home Assistant"
+HA_EXAMPLES="$SHARE/platforms/homeassistant/task-examples"
+for t in system-health battery-levels daily-digest; do
+  if jq -e '.kind and .schedule' "$HA_EXAMPLES/$t/task.json" >/dev/null 2>&1 && { [ -s "$HA_EXAMPLES/$t/check.sh" ] || [ -s "$HA_EXAMPLES/$t/prompt.md" ]; }; then pass "$t has its settings and its one file"; else fail "$t is incomplete"; fi
+done
+# Nothing in an example changes Home Assistant: only hactl's read verbs appear.
+if grep -hoE 'hactl +[a-z]+' "$HA_EXAMPLES"/*/check.sh "$HA_EXAMPLES"/*/prompt.md | awk '{print $2}' | sort -u | grep -vxE 'get|list|logs|template|commands' | grep -q .; then fail "an example task uses a hactl verb that is not a read verb"; else pass "the examples use hactl's read verbs only"; fi
+expect_not_contains "$HA_EXAMPLES/daily-digest/prompt.md" "host "
+
+# A stand-in hactl that answers from files.
+mkdir -p "$TMP/habin" "$TMP/ha-good" "$TMP/ha-bad"
+cat > "$TMP/habin/hactl" <<'FAKE'
+#!/bin/bash
+case "$1 $2" in
+  "get info") [ -f "$FAKE_DIR/info" ] || { echo "no answer from the Supervisor" >&2; exit 1; }; cat "$FAKE_DIR/info" ;;
+  "list issues") cat "$FAKE_DIR/issues" ;;
+  "list repairs") [ -f "$FAKE_DIR/repairs" ] || { echo "Home Assistant Core did not answer" >&2; exit 1; }; cat "$FAKE_DIR/repairs" ;;
+  "list backups") cat "$FAKE_DIR/backups" ;;
+  template\ *) [ -f "$FAKE_DIR/batteries" ] || { echo "Home Assistant Core did not answer" >&2; exit 1; }; cat "$FAKE_DIR/batteries" ;;
+  *) exit 64 ;;
+esac
+FAKE
+chmod +x "$TMP/habin/hactl"
+# HA_ARGS: the words `/run <task> <words>` would pass.
+run_ha() { rc=0; out=$(PATH="$TMP/habin:$PATH" FAKE_DIR="$1" bash "$HA_EXAMPLES/$2/check.sh" ${HA_ARGS:+"$HA_ARGS"} 2>&1) || rc=$?; }
+ha_info() { printf '{"info":{"state":"%s","supported":%s},"supervisor":{"healthy":%s},"core":{"version":"2026.11.3"},"host":{"disk_used":%s,"disk_total":30.8}}\n' "$1" "$2" "$3" "$4"; }
+recent=$(date -d '2 days ago' '+%Y-%m-%d %H:%M:%S')
+old=$(date -d '30 days ago' '+%Y-%m-%d %H:%M:%S')
+
+ha_info running true true 16.8 > "$TMP/ha-good/info"
+echo '[{"kind":"suggestion","type":"clear_full_backup","context":"system","reference":""}]' > "$TMP/ha-good/issues"
+echo '[{"domain":"zha","issue":"old_firmware","severity":"warning","ignored":"yes"}]' > "$TMP/ha-good/repairs"
+printf '[{"name":"Nightly","date":"%s","type":"full"}]\n' "$recent" > "$TMP/ha-good/backups"
+printf '87|sensor.door_battery|Front door\n20|sensor.remote_battery|Remote\nunavailable|sensor.phone_battery|Phone\n' > "$TMP/ha-good/batteries"
+
+run_ha "$TMP/ha-good" system-health
+if [ "$rc" = 0 ] && [ -z "$out" ]; then pass "system-health: a healthy system is quiet (a suggestion and an ignored repair are no alert)"; else fail "system-health not quiet: rc=$rc $out"; fi
+HA_ARGS=--report run_ha "$TMP/ha-good" system-health
+want="+ System: running, Home Assistant Core 2026.11.3
++ Supervisor: healthy
++ Installation: supported
++ Disk: 54% used (16.8 of 30.8 GB)
++ Supervisor: reports no issues
++ Repairs: none waiting
++ Backup: the last one is from $recent (Nightly)"
+if [ "$rc" = 0 ] && [ "$out" = "$want" ]; then pass "system-health --report shows everything it looked at"; else fail "system-health --report: rc=$rc
+$out"; fi
+
+ha_info running false false 29.9 > "$TMP/ha-bad/info"
+echo '[{"kind":"unhealthy","type":"docker"},{"kind":"issue","type":"free_space","context":"system","reference":""},{"kind":"issue","type":"reboot_required","context":"","reference":"core"}]' > "$TMP/ha-bad/issues"
+echo '[{"domain":"hue","issue":"bridge_unreachable","severity":"error","ignored":"no"},{"domain":"","issue":"x","severity":"warning","ignored":"no"},{"domain":"mqtt","issue":"deprecated_yaml","severity":"","ignored":"no"}]' > "$TMP/ha-bad/repairs"
+printf '[{"name":"Before the move","date":"%s","type":"full"}]\n' "$old" > "$TMP/ha-bad/backups"
+run_ha "$TMP/ha-bad" system-health
+want="- 🔴 Supervisor: not healthy
+- 🔴 Disk: 95% or more is used
+- 🔴 Supervisor: unhealthy: docker
+- 🔴 Repair: hue: bridge_unreachable
+- 🟡 Installation: not supported
+- 🟡 Supervisor: issue: free_space (system)
+- 🟡 Supervisor: issue: reboot_required
+- 🟡 Repair: mqtt: deprecated_yaml
+- 🟡 Backup: the last one is more than 7 days old ($old, Before the move)"
+if [ "$rc" = 1 ] && [ "$out" = "$want" ]; then pass "system-health: faults first, then warnings; an empty field does not shift the next one"; else fail "system-health alert: rc=$rc
+$out"; fi
+# The same trouble a day later and a little fuller gives the same text, so the alert is not repeated.
+first=$out
+ha_info running false false 30.1 > "$TMP/ha-bad/info"
+run_ha "$TMP/ha-bad" system-health
+if [ "$out" = "$first" ]; then pass "system-health: an alert holds no number that changes from run to run"; else fail "system-health alert changes with the numbers"; fi
+HA_ARGS=--report run_ha "$TMP/ha-bad" system-health
+if [ "$rc" = 1 ] && grep -q '^- 🔴 Disk: 97% used (30.1 of 30.8 GB)$' <<<"$out" && grep -q "^- 🟡 Backup: the last one is 30 days old" <<<"$out"; then pass "system-health --report has the numbers, and still exits 1"; else fail "system-health --report on trouble: rc=$rc
+$out"; fi
+
+echo '[]' > "$TMP/ha-bad/backups"
+ha_info freeze true true 10 > "$TMP/ha-bad/info"
+rm "$TMP/ha-bad/repairs"
+run_ha "$TMP/ha-bad" system-health
+if [ "$rc" = 1 ] && grep -q '^- 🔴 System: state is "freeze", not running$' <<<"$out" && grep -q '^- 🔴 Home Assistant Core did not answer' <<<"$out" && grep -q '^- 🟡 Backup: there is none$' <<<"$out"; then pass "system-health: a system that is not running, Core not answering, no backup"; else fail "system-health edge cases: rc=$rc
+$out"; fi
+rm "$TMP/ha-bad/info"
+run_ha "$TMP/ha-bad" system-health
+if [ "$rc" = 1 ] && grep -q '^- 🔴 The Supervisor did not answer' <<<"$out"; then pass "system-health: no answer at all is an alert, not silence"; else fail "system-health without an answer: rc=$rc $out"; fi
+HA_ARGS=--verbose run_ha "$TMP/ha-good" system-health
+if [ "$rc" = 2 ] && grep -q "unknown argument --verbose" <<<"$out"; then pass "system-health refuses an argument it does not know"; else fail "system-health took --verbose: rc=$rc $out"; fi
+
+run_ha "$TMP/ha-good" battery-levels
+if [ "$rc" = 0 ] && [ -z "$out" ]; then pass "battery-levels: full batteries are quiet (exactly at the limit is fine, no reading is no alert)"; else fail "battery-levels not quiet: rc=$rc $out"; fi
+HA_ARGS=--report run_ha "$TMP/ha-good" battery-levels
+want="+ Remote (sensor.remote_battery): 20%
++ Front door (sensor.door_battery): 87%
+  Phone (sensor.phone_battery): no reading (unavailable)
+
+  Limits: warning below 20%, fault below 10%."
+if [ "$rc" = 0 ] && [ "$out" = "$want" ]; then pass "battery-levels --report lists every battery, lowest first"; else fail "battery-levels --report: rc=$rc
+$out"; fi
+
+printf '87|sensor.door_battery|Front door\n19.6|sensor.remote_battery|Remote\n4|sensor.smoke_battery|Smoke detector\n12|sensor.a_battery|Attic\nunknown|sensor.phone_battery|Phone\n' > "$TMP/ha-bad/batteries"
+run_ha "$TMP/ha-bad" battery-levels
+want="- 🔴 Smoke detector (sensor.smoke_battery): below 10%
+- 🟡 Attic (sensor.a_battery): below 20%
+- 🟡 Remote (sensor.remote_battery): below 20%"
+if [ "$rc" = 1 ] && [ "$out" = "$want" ]; then pass "battery-levels: low batteries by the limit they are under, faults first"; else fail "battery-levels alert: rc=$rc
+$out"; fi
+first=$out
+sed -i 's/^19.6|/18|/; s/^4|/3|/' "$TMP/ha-bad/batteries"
+run_ha "$TMP/ha-bad" battery-levels
+if [ "$out" = "$first" ]; then pass "battery-levels: a battery that drains further is not a new alert"; else fail "battery-levels alert changes as a battery drains"; fi
+HA_ARGS=--report run_ha "$TMP/ha-bad" battery-levels
+if [ "$rc" = 1 ] && [ "$(head -n 1 <<<"$out")" = "- 🔴 Smoke detector (sensor.smoke_battery): 3%" ] && grep -q '^- 🟡 Remote (sensor.remote_battery): 18%$' <<<"$out"; then pass "battery-levels --report has the percentages"; else fail "battery-levels --report on trouble: rc=$rc
+$out"; fi
+: > "$TMP/ha-bad/batteries"
+HA_ARGS=--report run_ha "$TMP/ha-bad" battery-levels
+if [ "$rc" = 0 ] && grep -q "No battery sensors found" <<<"$out"; then pass "battery-levels: a house without battery sensors says so in --report"; else fail "battery-levels without sensors: rc=$rc $out"; fi
+run_ha "$TMP/ha-bad" battery-levels
+if [ "$rc" = 0 ] && [ -z "$out" ]; then pass "battery-levels: and is quiet on schedule"; else fail "battery-levels without sensors is not quiet: rc=$rc $out"; fi
+rm "$TMP/ha-bad/batteries"
+run_ha "$TMP/ha-bad" battery-levels
+if [ "$rc" = 1 ] && grep -q '^- 🔴 Home Assistant did not answer' <<<"$out"; then pass "battery-levels: no answer is an alert, not silence"; else fail "battery-levels without an answer: rc=$rc $out"; fi
+
 echo "template change log"
 CHANGES="$ROOT/platforms/unraid/template-changes.sh"
 cat > "$TMP/template.xml" <<'EOF'

@@ -4,6 +4,10 @@ A step-by-step walk from an empty Docker tab to Claude answering you on
 Discord. Read the [README](../README.md) first for what this is and what it
 is not; this page only covers the how.
 
+This is the walk for Unraid. For Home Assistant, the steps are in the app's
+own documentation:
+[platforms/homeassistant/DOCS.md](../platforms/homeassistant/DOCS.md).
+
 Everything below was done on Unraid 7.4.1. Other versions should behave the
 same, but have not been watched doing so.
 

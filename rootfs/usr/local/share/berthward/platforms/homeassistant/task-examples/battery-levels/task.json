@@ -1,0 +1,8 @@
+{
+  "kind": "script",
+  "schedule": "@hourly",
+  "enabled": true,
+  "timeout": 60,
+  "remind": 72,
+  "highlight": "diff"
+}
