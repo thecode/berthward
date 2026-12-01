@@ -244,16 +244,33 @@ export function renderSegments(segments: Segment[], max: number, cutNote: string
   return { text: blocks.join('\n'), cut }
 }
 
-/** What to show the user when Claude asks for permission, and whether it had to be cut. */
-export function showRequest(toolName: string, input: unknown, max = REQUEST_SHOWN): { text: string; cut: boolean } {
-  // Allow approves the whole request, so the user must be able to read all of it.
-  const shown = renderSegments(requestSegments(toolName, input), max, '(cut: the complete text is in the attached file)')
-  return { text: `🔐 **Permission needed: ${toolName}**\n${shown.text}`, cut: shown.cut }
+/** How much of the "what changes" block above a request is shown. The request itself is what Allow approves, so it keeps most of the room. */
+export const PREVIEW_SHOWN = 600
+
+/**
+ * What to show the user when Claude asks for permission, and whether it had
+ * to be cut. `preview` is what the platform says the request would change
+ * (see BERTHWARD_REQUEST_PREVIEW); it goes above the request, never in its place.
+ */
+export function showRequest(toolName: string, input: unknown, max = REQUEST_SHOWN, preview = ''): { text: string; cut: boolean } {
+  const head = `🔐 **Permission needed: ${toolName}**`
+  const cutNote = '(cut: the complete text is in the attached file)'
+  const changes = preview.replace(/\n+$/, '')
+  if (!changes.trim()) {
+    // Allow approves the whole request, so the user must be able to read all of it.
+    const shown = renderSegments(requestSegments(toolName, input), max, cutNote)
+    return { text: `${head}\n${shown.text}`, cut: shown.cut }
+  }
+  const isDiff = /^[-+] /m.test(changes)
+  const above = renderSegments([{ lang: isDiff ? 'diff' : '', text: changes }], Math.min(PREVIEW_SHOWN, Math.floor(max / 2)), '(more changes: the request below is complete)')
+  const shown = renderSegments(requestSegments(toolName, input), max - Math.min(changes.length, PREVIEW_SHOWN, Math.floor(max / 2)), cutNote)
+  const title = isDiff ? '**What changes** (`-` as it is now, `+` as it would become)' : '**What changes**'
+  return { text: `${head}\n${title}\n${above.text}\n**The request**\n${shown.text}`, cut: shown.cut }
 }
 
 /** What to show the user when Claude asks for permission. */
-export function describeRequest(toolName: string, input: unknown, max = REQUEST_SHOWN): string {
-  return showRequest(toolName, input, max).text
+export function describeRequest(toolName: string, input: unknown, max = REQUEST_SHOWN, preview = ''): string {
+  return showRequest(toolName, input, max, preview).text
 }
 
 /**

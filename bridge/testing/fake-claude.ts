@@ -105,7 +105,7 @@ if (said.includes('send me')) {
   const res = await fetch(`${cfg.BRIDGE_URL}/approve`, {
     method: 'POST',
     headers: { 'content-type': 'application/json', 'x-bridge-token': cfg.BRIDGE_TOKEN ?? '' },
-    body: JSON.stringify({ chat: cfg.BRIDGE_CHAT, tool_name: 'Bash', input: { command: said.includes('long command') ? `echo ${'x'.repeat(3000)} && touch /tmp/end-marker` : 'touch /tmp/needs-permission' } }),
+    body: JSON.stringify({ chat: cfg.BRIDGE_CHAT, tool_name: 'Bash', input: { command: said.includes('long command') ? `echo ${'x'.repeat(3000)} && touch /tmp/end-marker` : said.includes('with a preview') ? 'touch /tmp/with-preview' : said.includes('broken preview') ? 'touch /tmp/broken-preview' : 'touch /tmp/needs-permission' } }),
   })
   const { id } = (await res.json()) as { id: string }
   let decision: any

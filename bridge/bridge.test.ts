@@ -67,6 +67,18 @@ beforeAll(async () => {
   writeFileSync(join(dir, 'bin', 'claude'), `#!/bin/sh\nexec bun "${join(here, 'testing', 'fake-claude.ts')}" "$@"\n`)
   chmodSync(join(dir, 'bin', 'claude'), 0o755)
   claudeLog = join(dir, 'claude.log')
+  // What a platform's preview program does: it reads the command and says what it would change, for some commands.
+  writeFileSync(
+    join(dir, 'bin', 'preview'),
+    `#!/bin/sh
+c=$(cat)
+case "$c" in
+  *with-preview*) printf -- '- at: 07:00:00\\n+ at: 08:30:00\\n' ;;
+  *broken-preview*) echo 'half an answer'; exit 3 ;;
+esac
+`,
+  )
+  chmodSync(join(dir, 'bin', 'preview'), 0o755)
 
   discord = await startFakeDiscord()
   // A free port for the web terminal.
@@ -88,6 +100,7 @@ beforeAll(async () => {
       BRIDGE_WORKDIR: join(dir, 'work'),
       BRIDGE_TASKS_DIR: join(dir, 'tasks'),
       BRIDGE_APPROVAL_TIMEOUT: '2',
+      BERTHWARD_REQUEST_PREVIEW: 'preview',
       BRIDGE_RUN_TIMEOUT: '0.1', // six seconds
       // About 2 KB each way, so the size limits can be tested with small files.
       BRIDGE_ATTACH_MAX_MB: '0.002',
@@ -291,6 +304,28 @@ describe('permission requests', () => {
     expect(request.files[0].text).toEndWith('&& touch /tmp/end-marker')
     discord.click(request, 'Deny')
     await discord.until(() => discord.botSaid('the permission was: deny', mine))
+  })
+
+  test('what the platform says a command would change is shown above the request', async () => {
+    const mine = discord.say('this needs permission with a preview')
+    const request = await discord.until(() => discord.botSaid('Permission needed: Bash', mine))
+    expect(request.content).toContain('**What changes**')
+    expect(request.content).toContain('```diff\n- at: 07:00:00\n+ at: 08:30:00\n```')
+    // The request itself is still there, below, and it is what Allow approves.
+    expect(request.content.indexOf('touch /tmp/with-preview')).toBeGreaterThan(request.content.indexOf('**The request**'))
+    expect(request.files).toEqual([])
+    discord.click(request, 'Deny')
+    await discord.until(() => discord.botSaid('the permission was: deny', mine))
+  })
+
+  test('a preview program that says nothing, or fails, leaves the request as it is', async () => {
+    for (const [words, command] of [['this needs permission', 'touch /tmp/needs-permission'], ['this needs permission, broken preview', 'touch /tmp/broken-preview']]) {
+      const mine = discord.say(words)
+      const request = await discord.until(() => discord.botSaid('Permission needed: Bash', mine))
+      expect(request.content).toBe('🔐 **Permission needed: Bash**\n```\n' + command + '\n```')
+      discord.click(request, 'Deny')
+      await discord.until(() => discord.botSaid('the permission was: deny', mine))
+    }
   })
 
   test('no answer in time counts as a deny', async () => {

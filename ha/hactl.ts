@@ -16,12 +16,13 @@ import {
   HELPER_DOMAINS, UsageError, cell, clean, count, domainOf, entityRow, gigabytes, loadWorld, localTime, parseArgs, pretty, printFacts, printRows, stateOf, storedId,
   type Args, type Row, type State,
 } from './lib'
-import { diff, getHelper, listSaved } from './build'
+import { diff, getHelper, listSaved, preview } from './build'
 import { checkAfterRestart, checkRestart, listProtected, operate } from './operate'
 
 export { clean } from './lib'
 
-const READ_VERBS = ['get', 'list', 'search', 'history', 'logs', 'trace', 'template', 'check', 'diff', 'scan']
+// `preview` is for the bridge, which shows its answer above a request for `hactl set`.
+const READ_VERBS = ['get', 'list', 'search', 'history', 'logs', 'trace', 'template', 'check', 'diff', 'scan', 'preview']
 const WRITE_VERBS = ['call', 'reload', 'restart', 'update', 'backup', 'app', 'set', 'remove', 'restore', 'edit']
 
 const USAGE = `usage: hactl <verb> ...
@@ -574,6 +575,8 @@ async function main(argv: string[]): Promise<number> {
         return await check(api, args)
       case 'diff':
         return await diff(api, args)
+      case 'preview':
+        return await preview(api)
       case 'scan':
         await scan(api)
         break

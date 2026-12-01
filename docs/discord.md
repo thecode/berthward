@@ -126,6 +126,11 @@ in green with `+`. Text that a command is given, such as a Python snippet or a
 configuration, is shown in a block of its own in its own language. A request
 that is too long for one message is cut and attached in full.
 
+On Home Assistant, a request that changes an automation, script, scene or
+helper that already exists starts with **What changes**: only the lines that
+differ from what Home Assistant has now. The complete new configuration
+follows under **The request**, and that is what Allow approves.
+
 **Conversations.** The bot keeps one conversation per channel until you send
 `/new`. That conversation is separate from the one in the terminal, the web
 terminal and the Claude app; files under `/workspace` are shared by both. A

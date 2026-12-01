@@ -18,7 +18,11 @@ make a backup, start and stop apps.
 
 It can **build**: create, change and remove automations, scripts, scenes and
 helpers, the ones Home Assistant's own editors manage. The request you
-approve contains the whole new configuration. Before every change the old
+approve contains the whole new configuration. On Discord, a change to
+something that exists also shows **what changes** above it: the lines that
+differ from what Home Assistant has now, `-` as it is and `+` as it would
+become. That part is read when the request is posted; what you allow is the
+configuration below it. Before every change the old
 configuration is saved in `ha-saved` in the app's config folder, and
 "restore" brings it back.
 

@@ -762,6 +762,12 @@ for dir in "$SHARE"/platforms/*/; do
   if bash "$BIN/claude-settings-join" "$SHARE/settings.json" "$dir/settings.json" | jq -e '[.permissions.allow, .permissions.deny, .permissions.ask] | all(length == (unique | length))' >/dev/null; then pass "$name: no entry is on a shipped list twice"; else fail "$name: the common and the platform settings share an entry"; fi
 done
 
+# Only Home Assistant names a preview program, and it is one that only reads.
+# shellcheck source=/dev/null
+if [ "$( . "$SHARE/platforms/homeassistant/profile.env"; echo "$PLATFORM_REQUEST_PREVIEW" )" = "hactl preview" ] && [ -z "$( PLATFORM_REQUEST_PREVIEW=; . "$SHARE/platforms/unraid/profile.env"; echo "$PLATFORM_REQUEST_PREVIEW" )" ]; then pass "only Home Assistant previews a request, with hactl preview"; else fail "the preview program of a profile is not as expected"; fi
+if grep -q '^PLATFORM_REQUEST_PREVIEW=$' "$BIN/entrypoint.sh" && grep -q '^unset BERTHWARD_REQUEST_PREVIEW$' "$BIN/entrypoint.sh"; then pass "a preview program comes from the profile only, not from the container's variables"; else fail "entrypoint.sh takes a preview program from the environment"; fi
+if jq -e '[.permissions.allow[] | select(test("hactl preview"))] | length == 0' "$SHARE/platforms/homeassistant/settings.json" >/dev/null; then pass "hactl preview is the bridge's, not on Claude's allow list"; else fail "hactl preview is on the allow list"; fi
+
 echo "Home Assistant profile"
 HA_MD="$TMP/ha.md"
 BERTHWARD_PLATFORM=homeassistant CLAUDE_MD_SHARE="$TMP/share" CLAUDE_MD_DEST="$HA_MD" MOUNTINFO="$TMP/mountinfo" bash "$BIN/generate-claude-md.sh" >/dev/null
@@ -780,8 +786,9 @@ if jq -e '.permissions.deny | index("Read(//data/options.json)") != null' "$HA_S
 if jq -e '.permissions.allow | (index("Edit(//config/**)") != null) and (map(select(test("docker|host "))) | length == 0)' "$HA_SHIPPED" >/dev/null; then pass "the workspace is free to edit, and nothing of Docker or the host is allowed"; else fail "Home Assistant allow list wrong"; fi
 if jq -e '.permissions.ask | index("Edit(//config/CLAUDE.md)") != null' "$HA_SHIPPED" >/dev/null; then pass "editing CLAUDE.md asks under its real path too"; else fail "no ask rule for /config/CLAUDE.md"; fi
 # hactl: the allow list names its read verbs, one by one, and nothing else of it.
+# (scan is the entrypoint's and preview the bridge's: Claude has no use for them.)
 HACTL_TS="$ROOT/ha/hactl.ts"
-read_verbs=$(sed -n "s/^const READ_VERBS = \[\(.*\)\]$/\1/p" "$HACTL_TS" | tr -d "' " | tr ',' '\n' | grep -vx scan | sort)
+read_verbs=$(sed -n "s/^const READ_VERBS = \[\(.*\)\]$/\1/p" "$HACTL_TS" | tr -d "' " | tr ',' '\n' | grep -vxE 'scan|preview' | sort)
 allowed_verbs=$(jq -r '.permissions.allow[] | select(startswith("Bash(hactl ")) | sub("^Bash\\(hactl "; "") | sub(" \\*\\)$"; "")' "$HA_SHIPPED" | sort)
 if [ -n "$read_verbs" ] && [ "$read_verbs" = "$allowed_verbs" ]; then pass "the allow list has hactl's read verbs and no others"; else fail "hactl verbs on the allow list differ from its read verbs: $(echo "$allowed_verbs" | tr '\n' ' ')"; fi
 write_verbs=$(sed -n "s/^const WRITE_VERBS = \[\(.*\)\]$/\1/p" "$HACTL_TS" | tr -d "' " | tr ',' '\n')

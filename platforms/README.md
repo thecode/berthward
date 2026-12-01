@@ -15,7 +15,7 @@ in the image, in `rootfs/usr/local/share/berthward/platforms/<name>/`:
 
 | File | What it is |
 |---|---|
-| `profile.env` | The platform's name as the shared code words it |
+| `profile.env` | The platform's name as the shared code words it. Optional `PLATFORM_REQUEST_PREVIEW`: a program that reads a command on standard input and prints what it would change; the bridge shows that above the permission request |
 | `settings.json` | The platform's allow, deny and ask entries, joined with the common `settings.json` at start |
 | `claude-md/` | The platform's sections of `CLAUDE.md`; `{{name}}` in the shared `base.md` stands for `claude-md/<name>.md` |
 | `scan.sh`, `snippets/` | What is printed under "Detected Environment" |

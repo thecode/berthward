@@ -370,6 +370,68 @@ export async function diff(api: Api, args: Args): Promise<number> {
   return 0
 }
 
+/**
+ * A request for `hactl set`, taken apart without running it: the words after
+ * `set` and the configuration. Only the one plain form is read: one command,
+ * one here-document, nothing before or after it. Anything else is null, and
+ * then nothing is previewed.
+ */
+export function parseSetRequest(command: string): { words: string[]; body: string } | null {
+  const lines = command.replace(/\n+$/, '').split('\n')
+  const first = /^\s*hactl\s+set((?:\s+[A-Za-z0-9][A-Za-z0-9_.-]*){2,3})\s+<<(['"]?)([A-Za-z_][A-Za-z0-9_]*)\2\s*$/.exec(lines[0])
+  if (!first || lines.length < 3) return null
+  // The closing word must be the last line, and must not come earlier.
+  if (lines.indexOf(first[3], 1) !== lines.length - 1) return null
+  const body = lines.slice(1, -1).join('\n')
+  // Without quotes around the word, the shell fills in $… and `…` first: not the text that would be written.
+  if (first[2] === '' && /[$`\\]/.test(body)) return null
+  return { words: first[1].trim().split(/\s+/), body }
+}
+
+/** Sorted like `canonical`, written as YAML: that is how a configuration is usually sent. */
+function readable(value: unknown): string {
+  const sorted = JSON.parse(canonical(value))
+  try {
+    return String((Bun as any).YAML.stringify(sorted, null, 2)).replace(/\n+$/, '')
+  } catch {
+    return canonical(value)
+  }
+}
+
+/** The changed lines of a diff with `context` unchanged lines around them, and "…" where lines are left out. */
+function changedOnly(lines: string[], context = 2): string[] {
+  const keep = lines.map((_, n) => lines.slice(Math.max(0, n - context), n + context + 1).some(l => !l.startsWith('  ')))
+  const out: string[] = []
+  lines.forEach((l, n) => {
+    if (keep[n]) out.push(l)
+    else if (n === 0 || keep[n - 1]) out.push('…')
+  })
+  return out
+}
+
+/**
+ * Read-only, for the bridge: what a `hactl set` request would change, to show
+ * above the request. The request's text comes on standard input and is only
+ * read, never run. Prints nothing when it is not a plain `hactl set`.
+ */
+export async function preview(api: Api): Promise<number> {
+  const request = parseSetRequest(await Bun.stdin.text())
+  if (!request) return 0
+  const { item, fresh } = await itemFrom(api, request.words, 'set')
+  const config = parseConfig(request.body)
+  if (item.kind !== 'script' && item.kind !== 'helper') config.id = config.id ?? item.id
+  const before = fresh ? null : await current(api, item)
+  if (!before) {
+    console.log(fresh ? `New: this creates ${item.kind === 'helper' ? `a ${item.domain} helper` : `a new ${item.kind}`}.` : `New: there is no ${label(item)} yet, this creates it.`)
+    return 0
+  }
+  const old = item.kind === 'helper' ? Object.fromEntries(Object.keys(config).map(k => [k, (before as any)[k]])) : before
+  const lines = lineDiff(readable(old), readable(config))
+  if (lines.every(l => l.startsWith('  '))) console.log(`No difference: ${label(item)} is already like this.`)
+  else console.log(clean(changedOnly(lines).join('\n')))
+  return 0
+}
+
 /** Read-only: a helper's stored settings. */
 export async function getHelper(api: Api, domain: string | undefined, id: string | undefined): Promise<void> {
   const { item } = await itemFrom(api, ['helper', domain ?? '', id ?? ''], 'get')
