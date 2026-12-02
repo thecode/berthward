@@ -15,14 +15,18 @@ RUN bun install --frozen-lockfile --production
 # that one file is carried into the runtime image.
 FROM node:26-bookworm-slim@sha256:5df79989ed685e09f0a98019db4cebfb22fb9df1a53c0161664a011f7ff6b0f1 AS build
 
-# Pin the Claude Code version so every image is reproducible.
-# Bump this (and rebuild) to update Claude Code.
-ARG CLAUDE_CODE_VERSION=2.1.296
+# The Claude Code version is pinned, so every image is reproducible. It is
+# kept in claude-code/package.json and not here, because that is a file
+# Dependabot can read: it proposes each new version as a pull request (see
+# .github/dependabot.yml). To change it by hand, edit that file and rebuild.
+COPY claude-code/package.json /claude-code/package.json
 
 # --allow-scripts names the one package whose install script may run: the
 # postinstall above. Newer npm versions warn about install scripts that are not
 # allowed this way and are set to stop running them; older ones ignore the flag.
-RUN npm install -g --allow-scripts=@anthropic-ai/claude-code "@anthropic-ai/claude-code@${CLAUDE_CODE_VERSION}" \
+RUN version=$(node -p "require('/claude-code/package.json').dependencies['@anthropic-ai/claude-code']") \
+    && echo "Claude Code $version" \
+    && npm install -g --allow-scripts=@anthropic-ai/claude-code "@anthropic-ai/claude-code@${version}" \
     && cp -L "$(readlink -f /usr/local/bin/claude)" /claude \
     && chmod 0755 /claude \
     && /claude --version
