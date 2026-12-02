@@ -1095,6 +1095,18 @@ for example in pool-health disk-health; do
 done
 
 # ── Template change log from the release notes ───────────────────────────────
+echo "The Claude Code version"
+# The version is in one file that Dependabot can read; the Dockerfile takes it
+# from there. A version written anywhere else would not be updated.
+CC_PIN="$ROOT/claude-code/package.json"
+CC_VERSION=$(jq -r '.dependencies["@anthropic-ai/claude-code"] // empty' "$CC_PIN" 2>/dev/null || true)
+if printf '%s\n' "$CC_VERSION" | grep -qE '^[0-9]+\.[0-9]+\.[0-9]+$'; then pass "claude-code/package.json names one exact version"; else fail "claude-code/package.json: \"$CC_VERSION\" is not an exact version such as 1.2.3"; fi
+if [ "$(jq -r '(.dependencies | length) + ((.devDependencies // {}) | length)' "$CC_PIN" 2>/dev/null)" = 1 ]; then pass "it names Claude Code and nothing else"; else fail "claude-code/package.json must name the one package"; fi
+if [ ! -e "$ROOT/claude-code/package-lock.json" ]; then pass "no lock file: the version line is the pin"; else fail "claude-code/package-lock.json: the Dockerfile does not use it"; fi
+if grep -qF "require('/claude-code/package.json').dependencies['@anthropic-ai/claude-code']" "$ROOT/Dockerfile" && grep -q '^COPY claude-code/package.json /claude-code/package.json$' "$ROOT/Dockerfile"; then pass "the Dockerfile reads the version from that file"; else fail "the Dockerfile does not read claude-code/package.json"; fi
+if grep -qE 'CLAUDE_CODE_VERSION|claude-code@[0-9]' "$ROOT/Dockerfile"; then fail "the Dockerfile has a Claude Code version of its own"; else pass "the Dockerfile has no version of its own"; fi
+if grep -A1 -E '^  - package-ecosystem: npm$' "$ROOT/.github/dependabot.yml" | grep -q '^    directory: /claude-code$'; then pass "Dependabot watches claude-code/package.json"; else fail ".github/dependabot.yml has no npm entry for /claude-code"; fi
+
 echo "Home Assistant app folder"
 APP_CONFIG="$ROOT/platforms/homeassistant/config.yaml"
 # The app is offered from thecode/home-assistant-apps. The same app from this

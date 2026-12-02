@@ -10,3 +10,11 @@ updates:
     directory: /
     schedule:
       interval: weekly
+  # Keeps Claude Code current. Its version is in claude-code/package.json,
+  # which the Dockerfile reads. New versions come out much more often than
+  # weekly; one pull request a week takes the newest of them.
+  - package-ecosystem: npm
+    directory: /claude-code
+    schedule:
+      interval: weekly
+    versioning-strategy: increase
