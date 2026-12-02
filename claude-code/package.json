@@ -3,6 +3,6 @@
   "description": "Holds the Claude Code version the image is built with. The Dockerfile reads it from here and Dependabot proposes each new version (see .github/dependabot.yml). Nothing is installed from this file directly.",
   "private": true,
   "dependencies": {
-    "@anthropic-ai/claude-code": "2.1.296"
+    "@anthropic-ai/claude-code": "2.1.332"
   }
 }
